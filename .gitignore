@@ -1,3 +1,13 @@
 .env
 __pycache__/
 *.pyc
+*.db
+.pytest_cache/
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+*.apk

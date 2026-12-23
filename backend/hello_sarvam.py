@@ -6,7 +6,7 @@ from pathlib import Path
 from sarvamai import SarvamAI
 
 
-def load_env(path=Path(__file__).with_name(".env")):
+def load_env(path=Path(__file__).resolve().parent.parent / ".env"):
     # Minimal .env reader so we don't need python-dotenv.
     if path.exists():
         for line in path.read_text(encoding="utf-8").splitlines():

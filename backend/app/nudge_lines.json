@@ -1,0 +1,114 @@
+{
+  "_doc": "Handwritten backup lines. Placeholders are filled by code from computed facts: {left} {last} {days} {n} (ordinal, e.g. 4th) {num} {orders} {time}. A line whose placeholder has no value is skipped. Also bundled into the Android app.",
+  "en": {
+    "near_limit": [
+      "₹{left} left till Sunday. Let's make it a love story, not a thriller.",
+      "Only ₹{left} left this week. Your wallet is doing breathing exercises.",
+      "₹{left} till Sunday. This order wants most of it.",
+      "Budget meter says ₹{left} left. The meter is sweating.",
+      "₹{left} left. Future you is watching this tap very closely."
+    ],
+    "late_night": [
+      "It's {time}. Are you hungry, or just awake?",
+      "{time} cravings are loud. They also cost extra.",
+      "It's {time}. The fridge might have a midnight hero.",
+      "{time} and scrolling menus? Bold. Water first?",
+      "At {time}, everything looks delicious. Even your savings."
+    ],
+    "grocery_run": [
+      "Last time you came for milk, the milk cost ₹{last}.",
+      "Quick run? The last one ended at ₹{last}. List first.",
+      "Just one thing, right? Last cart said ₹{last}.",
+      "Your last 'quick' grocery run: ₹{last}. Stay quick.",
+      "Grocery app open. Only what's on the list, hero."
+    ],
+    "order_again": [
+      "{n} order this week. Your kitchen has filed a missing person report.",
+      "{n} order this week. The delivery guy knows your gate code.",
+      "Order number {num} this week? Your stove misses you.",
+      "{orders} orders already this week. Your pans are getting dusty.",
+      "{n} order incoming? Your kitchen is feeling ghosted."
+    ],
+    "good_streak": [
+      "{days} days, zero orders. Your bank balance is blushing.",
+      "{days} days without delivery. Don't break the streak now.",
+      "{days}-day home-food streak. Legends keep going.",
+      "{days} days strong. Your wallet wrote you a thank-you note.",
+      "{days} days, no orders. Is this growth? It looks like growth."
+    ]
+  },
+  "hinglish": {
+    "near_limit": [
+      "Sunday tak sirf ₹{left} bache hain. Thriller nahi, love story banao.",
+      "Is hafte ₹{left} bache hain. Wallet saans rok ke baitha hai.",
+      "Bas ₹{left} bache. Ye order sab kha jayega.",
+      "Budget meter: ₹{left}. Meter ko pasina aa raha hai.",
+      "₹{left} bache hain. Future wale aap dekh rahe hain."
+    ],
+    "late_night": [
+      "{time} baj gaye. Bhook lagi hai, ya bore ho rahe ho?",
+      "{time} ki cravings loud hoti hain. Mehengi bhi.",
+      "{time} hai. Fridge mein koi hero chhupa ho sakta hai.",
+      "{time} pe menu scroll? Pehle ek glass paani?",
+      "{time} pe sab kuch tasty lagta hai. Savings bhi."
+    ],
+    "grocery_run": [
+      "Pichhli baar doodh lene aaye the, bill ₹{last} ka bana.",
+      "Quick run? Pichhla wala ₹{last} pe khatam hua tha.",
+      "Bas ek cheez, haina? Pichhli cart ₹{last} ki thi.",
+      "Last 'quick' grocery run: ₹{last}. Quick hi rehna.",
+      "List wali cheezein hi lena, boss."
+    ],
+    "order_again": [
+      "Is hafte ka {n} order. Kitchen ne missing complaint likha di hai.",
+      "{n} order is hafte. Delivery bhaiya ko ghar ka raasta yaad ho gaya.",
+      "Order number {num}? Gas stove aapko miss kar raha hai.",
+      "Is hafte {orders} orders ho gaye. Kadhai pe dhool jam rahi hai.",
+      "{n} order? Kitchen ko ghost kar rahe ho."
+    ],
+    "good_streak": [
+      "{days} din, zero orders. Bank balance sharma raha hai.",
+      "{days} din bina delivery. Streak mat todo ab.",
+      "{days} din ka ghar ka khana streak. Legend ho.",
+      "{days} din strong. Wallet ne thank-you note bheja hai.",
+      "{days} din, koi order nahi. Ye growth hai, boss."
+    ]
+  },
+  "kn": {
+    "near_limit": [
+      "ಭಾನುವಾರದವರೆಗೆ ₹{left} ಮಾತ್ರ ಉಳಿದಿದೆ. ಥ್ರಿಲ್ಲರ್ ಬೇಡ, ಲವ್ ಸ್ಟೋರಿ ಮಾಡೋಣ.",
+      "ಈ ವಾರ ₹{left} ಉಳಿದಿದೆ. ವಾಲೆಟ್ ಉಸಿರು ಬಿಗಿ ಹಿಡಿದಿದೆ.",
+      "ಇನ್ನು ₹{left} ಮಾತ್ರ. ಈ ಆರ್ಡರ್ ಎಲ್ಲಾ ತಿಂದುಬಿಡುತ್ತೆ.",
+      "ಬಜೆಟ್ ಮೀಟರ್: ₹{left}. ಮೀಟರ್‌ಗೆ ಬೆವರು ಬರ್ತಿದೆ.",
+      "₹{left} ಉಳಿದಿದೆ. ನಾಳೆಯ ನೀವು ನೋಡ್ತಾ ಇದ್ದೀರ."
+    ],
+    "late_night": [
+      "ಈಗ {time}. ಹಸಿವಾ, ಇಲ್ಲಾ ಸುಮ್ಮನೆ ಎಚ್ಚರನಾ?",
+      "{time} ಹಸಿವು ಜೋರು, ಬೆಲೆನೂ ಜೋರು.",
+      "ಈಗ {time}. ಫ್ರಿಜ್‌ನಲ್ಲಿ ಏನಾದ್ರೂ ಇರಬಹುದು ನೋಡಿ.",
+      "{time}ಕ್ಕೆ ಮೆನು ಸ್ಕ್ರೋಲ್? ಮೊದಲು ಒಂದು ಲೋಟ ನೀರು?",
+      "{time}ಕ್ಕೆ ಎಲ್ಲಾ ರುಚಿ ಅನ್ಸುತ್ತೆ. ಸೇವಿಂಗ್ಸ್ ಕೂಡ."
+    ],
+    "grocery_run": [
+      "ಹಿಂದಿನ ಸಲ ಹಾಲಿಗೆ ಬಂದಿದ್ರಿ, ಬಿಲ್ ₹{last} ಆಯ್ತು.",
+      "ಸ್ವಲ್ಪ ಸಾಮಾನಾ? ಹಿಂದಿನದು ₹{last} ಆಗಿತ್ತು.",
+      "ಒಂದೇ ವಸ್ತು ಅಲ್ವಾ? ಹಿಂದಿನ ಕಾರ್ಟ್ ₹{last}.",
+      "ಹಿಂದಿನ 'ಕ್ವಿಕ್' ರನ್: ₹{last}. ಕ್ವಿಕ್ ಆಗೇ ಇರಲಿ.",
+      "ಲಿಸ್ಟ್‌ನಲ್ಲಿರೋದು ಮಾತ್ರ ತಗೊಳ್ಳಿ, ಬಾಸ್."
+    ],
+    "order_again": [
+      "ಈ ವಾರದ {num}ನೇ ಆರ್ಡರ್. ಅಡುಗೆಮನೆ ಮಿಸ್ಸಿಂಗ್ ಕಂಪ್ಲೇಂಟ್ ಕೊಟ್ಟಿದೆ.",
+      "ಈ ವಾರದ {num}ನೇ ಆರ್ಡರ್. ಡೆಲಿವರಿ ಅಣ್ಣನಿಗೆ ನಿಮ್ಮ ಮನೆ ದಾರಿ ಬಾಯಿಪಾಠ.",
+      "ಆರ್ಡರ್ ನಂಬರ್ {num}? ಸ್ಟೌ ನಿಮ್ಮನ್ನ ಮಿಸ್ ಮಾಡ್ತಿದೆ.",
+      "ಈ ವಾರ ಈಗಾಗಲೇ {orders} ಆರ್ಡರ್. ಬಾಣಲೆಗೆ ಧೂಳು ಹಿಡೀತಿದೆ.",
+      "{num}ನೇ ಆರ್ಡರ್? ಅಡುಗೆಮನೆಗೆ ಬೇಜಾರಾಗಿದೆ."
+    ],
+    "good_streak": [
+      "{days} ದಿನ, ಒಂದೂ ಆರ್ಡರ್ ಇಲ್ಲ. ಬ್ಯಾಂಕ್ ಬ್ಯಾಲೆನ್ಸ್ ನಾಚ್ಕೊಳ್ತಿದೆ.",
+      "{days} ದಿನ ಡೆಲಿವರಿ ಇಲ್ಲ. ಈಗ ಸ್ಟ್ರೀಕ್ ಮುರೀಬೇಡಿ.",
+      "{days} ದಿನದ ಮನೆ ಊಟದ ಸ್ಟ್ರೀಕ್. ನೀವು ಲೆಜೆಂಡ್.",
+      "{days} ದಿನ ಸ್ಟ್ರಾಂಗ್. ವಾಲೆಟ್ ಥ್ಯಾಂಕ್ಯೂ ಹೇಳ್ತಿದೆ.",
+      "{days} ದಿನ, ಆರ್ಡರ್ ಇಲ್ಲ. ಇದು ಗ್ರೋತ್, ಬಾಸ್."
+    ]
+  }
+}
