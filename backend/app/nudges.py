@@ -42,10 +42,10 @@ def clock(minute_of_day: int) -> str:
 
 def pick_moment(f: dict, app_kind: str, hour: int) -> str:
     """Same rules run on the phone (NudgeEngine.java) at the moment the app opens."""
-    if f.get("near_limit") and f.get("left_till_sunday") is not None:
-        return "near_limit"
     if hour >= 23 or hour < 4:
         return "late_night"
+    if f.get("near_limit") and f.get("left_till_sunday") is not None:
+        return "near_limit"
     if app_kind == "grocery":
         return "grocery_run"
     if (f.get("streak_days") or 0) >= 3:
@@ -93,8 +93,15 @@ def allowed_numbers(f: dict) -> set[str]:
     for k in ("orders_week", "next_order", "streak_days"):
         if f.get(k):  # zero is never a fact worth quoting ("₹0 left" reads as a jab)
             nums.add(str(f[k]))
-    if f.get("usual_minute") is not None:
-        h, m = divmod(f["usual_minute"], 60)
+    # Clock times: the real current time if known; the usual order time only outside late night,
+    # so a line can never claim "It's 9:02 pm" at 12:40 am.
+    times = []
+    if f.get("now_minute") is not None:
+        times.append(f["now_minute"])
+    if f.get("usual_minute") is not None and f.get("_moment") != "late_night":
+        times.append(f["usual_minute"])
+    for t in times:
+        h, m = divmod(t, 60)
         nums.update({f"{h % 12 or 12}:{m:02d}", f"{h}:{m:02d}", str(h % 12 or 12)})
     return nums
 
@@ -128,17 +135,26 @@ def recent_lines(con, device, now) -> set[str]:
     return {norm_line(r[0]) for r in rows}
 
 
+def _whole(p: int) -> str:
+    return rupees(round(p / 100) * 100)
+
+
 def facts_for_prompt(f: dict, moment: str) -> dict:
-    """Plain, pre-formatted facts so the model copies numbers instead of computing them."""
+    """Plain, pre-formatted facts so the model copies numbers instead of computing them.
+    Amounts are whole rupees: "₹429" reads better in a joke than "₹428.92"."""
+    rupees = lambda p: _whole(p)
     out = {"situation": moment.replace("_", " ")}
     if f.get("left_till_sunday") is not None:
         out["money_left_till_sunday"] = f"₹{rupees(f['left_till_sunday'])}"
     out["spent_this_week"] = f"₹{rupees(f['spent_week'])} ({f['scope']})"
-    out["food_orders_this_week"] = f["orders_week"]
-    out["this_would_be_order_number"] = f["next_order"]
+    if f["orders_week"] >= 2:
+        out["food_orders_so_far_this_week"] = f["orders_week"]
+    out["this_order_would_be_this_weeks"] = ordinal(f["next_order"])
     if f.get("streak_days"):
         out["days_since_last_food_order"] = f["streak_days"]
-    if f.get("usual_minute") is not None:
+    if f.get("now_minute") is not None:
+        out["time_now"] = clock(f["now_minute"])
+    if f.get("usual_minute") is not None and moment != "late_night":
         out["usual_order_time"] = clock(f["usual_minute"])
     if f.get("avg_food_order"):
         out["average_food_order"] = f"₹{rupees(f['avg_food_order'])}"
@@ -180,7 +196,8 @@ def write_candidates(f: dict, moment: str, lang: str) -> list[str]:
 def screen(lines: list[str], f: dict, recent: set[str]) -> list[str]:
     ok = []
     for s in lines:
-        if len(s.split()) > MAX_WORDS or BANNED.search(s) or not numbers_ok(s, f) or norm_line(s) in recent:
+        if len(s.split()) > MAX_WORDS or BANNED.search(s) or not numbers_ok(s, f) or norm_line(s) in recent \
+                or re.search(r"\b1 (orders|days|times|visits)\b", s, re.I):
             continue
         ok.append(s)
     return ok
@@ -192,7 +209,8 @@ def choose(lines: list[str], f: dict, moment: str) -> tuple[str, str] | None:
     questions = {
         "best": {"type": "choice",
                  "instructions": "Which nudge line is the funniest and most specific to these facts while staying "
-                                 "kind? It should make the reader smile and pause before ordering.",
+                                 "kind, grammatical and natural? It should make the reader smile and pause before "
+                                 "ordering.",
                  "criteria": ids},
         "strength": {"type": "choice",
                      "instructions": "How firmly should TrackR nudge right now, given the facts?",
@@ -214,6 +232,7 @@ def choose(lines: list[str], f: dict, moment: str) -> tuple[str, str] | None:
 def generate(con, device, f: dict, moment: str, lang: str, now) -> dict:
     """Returns {moment, line, strength, source, error?}. Never raises: falls back to a backup line."""
     recent = recent_lines(con, device, now)
+    f = {**f, "_moment": moment}
     error = None
     try:
         cands = screen(write_candidates(f, moment, lang), f, recent)

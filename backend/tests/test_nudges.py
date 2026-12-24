@@ -24,7 +24,8 @@ def test_screen_drops_long_banned_and_repeated_lines():
     lines = ["4th order this week. Your kitchen misses you.",
              "This line is far too long to be a nudge because it keeps going and going on",
              "Careful, your belly is growing.",
-             "₹999 left, go wild."]
+             "₹999 left, go wild.",
+             "1 orders this week, kitchen misses you."]
     recent = {nudges.norm_line("4th order this week. Your kitchen misses you.")}
     assert nudges.screen(lines, FACTS, set()) == ["4th order this week. Your kitchen misses you."]
     assert nudges.screen(lines, FACTS, recent) == []
@@ -54,6 +55,7 @@ def test_backup_lines_have_5_per_moment_and_are_short():
 def test_pick_moment():
     calm = {**FACTS, "near_limit": False, "streak_days": 0}
     assert nudges.pick_moment(FACTS, "food", 20) == "near_limit"
+    assert nudges.pick_moment(FACTS, "food", 0) == "late_night"   # the clock beats the budget
     assert nudges.pick_moment(calm, "food", 0) == "late_night"
     assert nudges.pick_moment(calm, "grocery", 18) == "grocery_run"
     assert nudges.pick_moment({**calm, "streak_days": 4}, "food", 19) == "good_streak"
@@ -63,3 +65,10 @@ def test_pick_moment():
 def test_ordinals():
     assert [nudges.ordinal(n) for n in (1, 2, 3, 4, 11, 12, 13, 21, 22)] == \
            ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd"]
+
+
+def test_late_night_lines_cannot_use_the_usual_time_as_now():
+    late = {**FACTS, "_moment": "late_night", "now_minute": 40}
+    assert not nudges.numbers_ok("It's 9:30 pm. The fridge misses you.", late)
+    assert nudges.numbers_ok("It's 12:40 am. Hungry, or just awake?", late)
+    assert nudges.numbers_ok("You usually order at 9:30.", FACTS)

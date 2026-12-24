@@ -40,7 +40,8 @@ public class NudgeEngineTest {
         p.streakDays = 4;
         assertEquals("good_streak", NudgeEngine.pickMoment(p, "food", 19));
         p.nearLimit = true;
-        assertEquals("near_limit", NudgeEngine.pickMoment(p, "food", 0));
+        assertEquals("near_limit", NudgeEngine.pickMoment(p, "food", 20));
+        assertEquals("late_night", NudgeEngine.pickMoment(p, "food", 0));
     }
 
     @Test public void lateNightFillsTheClock() {

@@ -205,15 +205,19 @@ def add_payments(body: PaymentsIn, bg: BackgroundTasks, dev: str = Depends(devic
                 dups += 1
                 continue
             cat = p.category if p.category in labels.CATEGORIES else None
+            if not cat:  # a label the user confirmed earlier for this merchant applies straight away
+                r = con.execute("SELECT category FROM merchant_labels WHERE device=? AND merchant_key=?",
+                                (dev, labels.merchant_key(p.merchant, p.upi_id))).fetchone()
+                cat = r[0] if r else None
             online = None if p.is_online is None else int(p.is_online)
             cur = con.execute("""INSERT INTO payments(device, amount, merchant, upi_id, ref_no, paid_ms, lat, lon, place,
                 is_online, category, source, created_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                               (dev, p.amount_paise, p.merchant.strip(), p.upi_id, p.ref_no, p.paid_ms,
                                p.lat, p.lon, p.place, online, cat, body.source, db.now_ms()))
             added.append(cur.lastrowid)
-            if cat:
+            if p.category in labels.CATEGORIES:
                 con.execute("INSERT OR REPLACE INTO merchant_labels(device, merchant_key, category) VALUES (?,?,?)",
-                            (dev, labels.merchant_key(p.merchant, p.upi_id), cat))
+                            (dev, labels.merchant_key(p.merchant, p.upi_id), p.category))
         alerts = new_alerts(con, dev, now())
     if added:
         # Reply at once (the phone may be inside a short-lived SMS receiver); Prism labels the payments
@@ -317,10 +321,11 @@ def nudge_preview(body: NudgePreview, dev: str = Depends(device)):
     with db.tx() as con:
         d = con.execute("SELECT lang FROM devices WHERE device=?", (dev,)).fetchone()
         f = stats.nudge_facts(con, dev, t)
+        f["now_minute"] = hour * 60 + (t.minute if body.hour is None else 40)  # preview "12:40 am"
         moment = nudges.pick_moment(f, kind, hour)
         n = nudges.generate(con, dev, f, moment, d["lang"], t)
         if not n["line"]:  # late-night backups need the clock, which the phone fills in
-            tm = nudges.clock(hour * 60 + t.minute)
+            tm = nudges.clock(f["now_minute"])
             n["line"] = nudges.backup_lines(d["lang"], moment, f, tm)[0]
         con.execute("INSERT INTO nudges(device, moment, line, strength, source, facts_json, created_ms) "
                     "VALUES (?,?,?,?,?,?,?)", (dev, f"{kind}:{n['moment']}", n["line"], n["strength"], n["source"],

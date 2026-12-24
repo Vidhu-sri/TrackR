@@ -58,8 +58,8 @@ public final class NudgeEngine {
     }
 
     public static String pickMoment(Pack p, String kind, int hour) {
-        if (p.nearLimit && p.hasLeft) return "near_limit";
         if (hour >= 23 || hour < 4) return "late_night";
+        if (p.nearLimit && p.hasLeft) return "near_limit";
         if ("grocery".equals(kind)) return "grocery_run";
         if (p.streakDays != null && p.streakDays >= 3) return "good_streak";
         return "order_again";
