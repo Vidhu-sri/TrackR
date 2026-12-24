@@ -22,7 +22,9 @@ const SLOTS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)", 
 let NAMES = {}; // category display names, from the server
 
 // ---------- token & API ----------
-const hashToken = new URLSearchParams(location.hash.slice(1)).get("token");
+const hashParams = new URLSearchParams(location.hash.slice(1));
+const hashToken = hashParams.get("token");
+if (hashParams.get("bill")) sessionStorage.setItem("trackr_bill", hashParams.get("bill")); // shared from the phone
 if (hashToken) { localStorage.setItem("trackr_token", hashToken); history.replaceState(null, "", location.pathname); }
 let token = localStorage.getItem("trackr_token");
 
@@ -58,7 +60,7 @@ function go(t) {
 function start() {
   if (!token) return landing();
   $("#tabs").hidden = false;
-  go(location.hash === "#bills" ? "bills" : "home");
+  go(sessionStorage.getItem("trackr_bill") ? "bills" : "home");
 }
 
 function landing() {

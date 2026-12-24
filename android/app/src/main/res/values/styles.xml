@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.TrackR" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#1E6B52</item>
+        <item name="android:colorPrimaryDark">#F6F4EE</item>
+        <item name="android:colorAccent">#1E6B52</item>
+        <item name="android:statusBarColor">#F6F4EE</item>
+        <item name="android:windowBackground">#F6F4EE</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="Theme.TrackR.Translucent" parent="android:Theme.Translucent.NoTitleBar" />
+</resources>

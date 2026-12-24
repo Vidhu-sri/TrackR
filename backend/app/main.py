@@ -216,10 +216,9 @@ def add_payments(body: PaymentsIn, bg: BackgroundTasks, dev: str = Depends(devic
                             (dev, labels.merchant_key(p.merchant, p.upi_id), cat))
         alerts = new_alerts(con, dev, now())
     if added:
-        if len(added) <= 3:
-            label_and_store(dev, added)  # live payment: label now so the reply carries it
-        else:
-            bg.add_task(label_and_store, dev, added)  # history import: label in the background
+        # Reply at once (the phone may be inside a short-lived SMS receiver); Prism labels the payments
+        # and 105B writes fresh nudge lines in the background, then the phone fetches the new pack.
+        bg.add_task(label_and_store, dev, added)
         bg.add_task(refresh_nudges, dev)
     with db.tx() as con:
         rows = [dict(r) for r in con.execute(
