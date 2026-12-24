@@ -626,22 +626,23 @@ def report_summary(q: SummaryIn, dev: str = Depends(device)):
     names = labels.CATEGORY_NAMES
     top_cat = r["pie_category"][0] if r["pie_category"] else None
     top_place = r["ranked_places"][0] if r["ranked_places"] else None
-    facts = {"period": r["label"], "total": f"₹{rupees(r['total'])}",
-             "online": f"₹{rupees(r['online'])}", "in_person_mapped": f"₹{rupees(r['mapped'])}",
-             "in_person_unmapped": f"₹{rupees(r['unmapped'])}"}
+    facts = {"period": r["label"], "total spent": f"₹{rupees(r['total'])}",
+             "spent online": f"₹{rupees(r['online'])}",
+             "spent in person at places on the map": f"₹{rupees(r['mapped'])}",
+             "spent in person with no location": f"₹{rupees(r['unmapped'])}"}
     if r["target"]:
-        facts["target_for_period"] = f"₹{rupees(r['target'])}"
+        facts["target for the period"] = f"₹{rupees(r['target'])}"
     if top_cat:
-        facts["top_category"] = f"{names.get(top_cat['key'], 'Other')} ₹{rupees(top_cat['amount'])} ({top_cat['pct']}%)"
+        facts["biggest category"] = f"{names.get(top_cat['key'], 'Other')} ₹{rupees(top_cat['amount'])} ({top_cat['pct']}%)"
     if top_place:
-        facts["top_place"] = f"{top_place['name']} ₹{rupees(top_place['total'])}, {top_place['visits']} visits"
-    fallback = f"You spent {facts['total']} {r['label']}" + (
-        f", against a target of {facts['target_for_period']}." if r["target"] else ".") + (
-        f" {facts['top_category']} was the biggest category." if top_cat else "")
+        facts["top place"] = f"{top_place['name']} ₹{rupees(top_place['total'])}, {top_place['visits']} visits"
+    fallback = f"You spent {facts['total spent']} {r['label']}" + (
+        f", against a target of {facts['target for the period']}." if r["target"] else ".") + (
+        f" {facts['biggest category']} was the biggest category." if top_cat else "")
     try:
         text = sarvam.chat_text(f"Facts: {json.dumps(facts, ensure_ascii=False)}\nWrite exactly two short sentences "
-                                "summarising this spending report. Use only these numbers, copied exactly. No advice "
-                                "lists, no maths.", max_tokens=700)
+                                "summarising this spending report for the person who spent it (say 'you'). Use only "
+                                "these numbers, copied exactly. Plain words, no field names, no advice lists, no maths.", max_tokens=700)
         allowed = set(re.findall(r"\d[\d,.]*", json.dumps(facts, ensure_ascii=False)))
         if any(n.rstrip(".,") not in {a.rstrip(".,") for a in allowed} for n in re.findall(r"\d[\d,.]*", text)):
             return {"summary": fallback, "source": "code"}

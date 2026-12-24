@@ -61,11 +61,15 @@ def cluster(mapped, radius=CLUSTER_RADIUS_M):
     return sorted(out, key=lambda c: -c["total"])
 
 
-def pie(slices: list[tuple[str, int]], total: int, max_slices=PIE_MAX) -> list[dict]:
-    """At most 6 slices; the rest become 'Other'. Each slice has ₹ and %."""
+def pie(slices: list[tuple[str, int]], total: int, max_slices=PIE_MAX, keep=()) -> list[dict]:
+    """At most 6 slices; the rest become 'Other'. Keys in `keep` always get their own slice.
+    Each slice has ₹ and %."""
     slices = sorted([s for s in slices if s[1] > 0], key=lambda s: -s[1])
     if len(slices) > max_slices:
-        head, tail = slices[:max_slices - 1], slices[max_slices - 1:]
+        kept = [s for s in slices if s[0] in keep]
+        rest = [s for s in slices if s[0] not in keep]
+        room = max_slices - len(kept) - 1
+        head, tail = kept + rest[:room], rest[room:]
         other = sum(v for _, v in tail)
         # Merge into an existing "other" key if the head already has one.
         head = [s for s in head if s[0] != "other"] + [("other", other + sum(v for k, v in head if k == "other"))]
@@ -92,7 +96,7 @@ def report(payments: list[dict]) -> dict:
         "counts": {"online": len(online), "mapped": len(mapped), "unmapped": len(unmapped)},
         "clusters": clusters,
         "pie_category": pie(list(by_cat.items()), total),
-        "pie_place": pie(places, total),
+        "pie_place": pie(places, total, keep=("online", "unmapped")),
         "ranked_places": [{"id": c["id"], "name": c["name"], "total": c["total"], "visits": c["visits"]}
                           for c in clusters],
         "unmapped_payments": [{"id": p["id"], "merchant": p["merchant"], "amount": p["amount"],

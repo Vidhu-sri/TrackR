@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F6F4EE">
+<title>TrackR</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand">Track<span>R</span></div>
+    <div id="demo-pill" class="pill" hidden>Demo data</div>
+  </header>
+
+  <main id="view"></main>
+
+  <nav id="tabs" class="tabs" hidden>
+    <button data-tab="home" class="on"><span class="ic">◉</span>Home</button>
+    <button data-tab="bills"><span class="ic">▤</span>Bills</button>
+    <button data-tab="chat"><span class="ic">✎</span>Ask</button>
+    <button data-tab="map"><span class="ic">⌖</span>Map</button>
+    <button data-tab="more"><span class="ic">≡</span>More</button>
+  </nav>
+</div>
+
+<div id="overlay-preview" class="nudge-back" hidden></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -50,3 +50,12 @@ def test_pie_other_bucket():
     s = mapreport.pie([(str(i), 100 - i) for i in range(10)], 955)
     assert len(s) == 6 and any(x["key"] == "other" for x in s)
     assert sum(x["amount"] for x in s) == 955
+
+
+def test_place_pie_keeps_online_and_unmapped_separate():
+    ps = [pay(i, 1000 * (i + 1), 12.9 + i / 50, 77.6, place=f"P{i}") for i in range(8)]
+    ps += [pay(100, 50, online=1), pay(101, 40)]  # tiny online and unmapped amounts
+    r = mapreport.report(ps)
+    keys = [s["key"] for s in r["pie_place"]]
+    assert "online" in keys and "unmapped" in keys and "other" in keys and len(keys) == 6
+    assert sum(s["amount"] for s in r["pie_place"]) == r["total"]
