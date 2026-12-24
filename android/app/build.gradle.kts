@@ -16,14 +16,8 @@ android {
     }
 
     buildTypes {
-        debug {
-            // Phone reaches the laptop backend through `adb reverse tcp:8000 tcp:8000`.
-            buildConfigField("String", "BACKEND_URL", "\"http://localhost:8000\"")
-        }
         release {
             isMinifyEnabled = false
-            val url = (project.findProperty("trackrBackendUrl") as String?) ?: "https://trackr.example.invalid"
-            buildConfigField("String", "BACKEND_URL", "\"$url\"")
         }
     }
     buildFeatures {
@@ -33,16 +27,20 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/nudgeAssets"))
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/webAssets"))
 }
 
-// One source of truth for the handwritten backup nudge lines: the backend's JSON is bundled into the app.
-val copyNudgeLines by tasks.registering(Copy::class) {
+// One source of truth: the dashboard page (backend/static) and the handwritten nudge lines are bundled into
+// the app, so the phone and the web demo show the same thing. The app itself needs no server.
+val copyWebAssets by tasks.registering(Copy::class) {
     from(rootProject.file("../backend/app/nudge_lines.json"))
-    into(layout.buildDirectory.dir("generated/nudgeAssets"))
+    from(rootProject.file("../backend/static")) { into("web") }
+    into(layout.buildDirectory.dir("generated/webAssets"))
 }
-tasks.named("preBuild") { dependsOn(copyNudgeLines) }
+tasks.named("preBuild") { dependsOn(copyWebAssets) }
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    // Android's org.json is a stub in JVM unit tests; this real one lets the money/split/map tests run there.
+    testImplementation("org.json:json:20240303")
 }

@@ -14,7 +14,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * DEBUG BUILDS ONLY. Paste a made-up bank SMS to test parsing, uploads, labels and the nudge
+ * DEBUG BUILDS ONLY. Paste a made-up bank SMS to test parsing, storing, labels and the nudge
  * without making real payments. Nothing here reads the real SMS inbox.
  */
 public class TestSmsActivity extends Activity {
@@ -91,6 +91,11 @@ public class TestSmsActivity extends Activity {
         nudgeZ.setOnClickListener(v -> NudgeOverlay.show(this, "com.application.zomato"));
         l.addView(nudgeZ);
 
+        Button nudgeG = new Button(this);
+        nudgeG.setText("Show the Google Pay nudge now");
+        nudgeG.setOnClickListener(v -> NudgeOverlay.show(this, "com.google.android.apps.nbu.paisa.user"));
+        l.addView(nudgeG);
+
         Button nudgeB = new Button(this);
         nudgeB.setText("Show the Blinkit nudge now");
         nudgeB.setOnClickListener(v -> NudgeOverlay.show(this, "com.grofers.customerapp"));
@@ -111,7 +116,7 @@ public class TestSmsActivity extends Activity {
         }
         SmsParser.Payment p = r.payment;
         out.setText("Amount: ₹" + (p.amountPaise / 100.0) + "\nMerchant: " + p.merchant + "\nUPI ID: " + p.upiId
-                + "\nRef: " + p.refNo + "\n\nOnly these fields are uploaded.");
+                + "\nRef: " + p.refNo + "\n\nOnly these fields are stored, on this phone. Never the SMS text.");
     }
 
     private void addPayment() {
@@ -119,15 +124,10 @@ public class TestSmsActivity extends Activity {
         String s = sender.getText().toString(), b = body.getText().toString();
         long now = System.currentTimeMillis();
         Sync.run(() -> {
-            SmsParser.Payment p = Sync.handleSms(this, s, b, now, true);
-            runOnUiThread(() -> {
-                if (p == null) {
-                    Toast.makeText(this, "Not added (skipped, duplicate or personal sender)", Toast.LENGTH_LONG).show();
-                } else {
-                    Toast.makeText(this, "Queued. Uploading; new nudge lines in ~20 s.", Toast.LENGTH_LONG).show();
-                    Sync.flush(this);
-                }
-            });
+            boolean added = Sync.handleSms(this, s, b, now, true);
+            runOnUiThread(() -> Toast.makeText(this, added
+                    ? "Added. Prism labels it and new nudge lines follow in a few seconds."
+                    : "Not added (skipped, duplicate or personal sender)", Toast.LENGTH_LONG).show());
         });
     }
 }

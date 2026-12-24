@@ -4,8 +4,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
-import android.os.Handler;
-import android.os.Looper;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -21,11 +19,13 @@ import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Uploads queued payments, refreshes the cached nudge pack, and imports this month's SMS once. */
+/**
+ * Payment SMS into the phone's database, the cached nudge pack, and the one-time import of recent SMS.
+ * Nothing leaves the phone here; only Sarvam calls (with the user's key) go out, from LocalApi.
+ */
 public final class Sync {
     static final String TAG = "TrackR";
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private Sync() {}
 
@@ -33,7 +33,7 @@ public final class Sync {
         IO.execute(r);
     }
 
-    /** Parsed fields only: amount, merchant/UPI ID, time, reference, optional location. */
+    /** Parsed fields only: amount, merchant/UPI ID, time, reference, optional location. Never the SMS text. */
     public static JSONObject toJson(SmsParser.Payment p, double[] loc) {
         JSONObject o = new JSONObject();
         try {
@@ -52,76 +52,72 @@ public final class Sync {
         return o;
     }
 
-    /** Parse one SMS; if it's a new payment, queue it. Returns the payment or null. */
-    public static SmsParser.Payment handleSms(Context c, String sender, String body, long timeMs, boolean withLocation) {
+    /** Parse one SMS; returns its fields if it's a UPI payment from a bank sender, else null. */
+    static JSONObject parse(Context c, String sender, String body, long timeMs, boolean withLocation) {
         if (!SmsParser.looksLikeBankSender(sender)) return null;
         SmsParser.Result r = SmsParser.parse(body, timeMs);
         if (r.payment == null) return null;
-        if (Prefs.seenRef(c, r.payment.refNo)) return null;
-        double[] loc = withLocation ? Locations.recent(c) : null;
-        Prefs.enqueue(c, toJson(r.payment, loc));
-        return r.payment;
+        return toJson(r.payment, withLocation ? Locations.recent(c) : null);
     }
 
-    /** Sends the queue. Shows target alerts the server reports. Safe to call often. */
-    public static void flush(Context c) {
-        run(() -> {
-            JSONArray q = Prefs.takeQueue(c);
-            if (q.length() == 0) return;
-            try {
-                JSONObject body = new JSONObject().put("payments", q).put("source", "sms");
-                JSONObject res = Api.post(c, "/api/payments", body);
-                Log.i(TAG, "uploaded " + res.optInt("added") + " new, " + res.optInt("duplicates") + " duplicates");
-                JSONArray alerts = res.optJSONArray("alerts");
-                if (alerts != null && alerts.length() > 0) Notifier.targetAlert(c, alerts.getInt(alerts.length() - 1));
-                // The server labels the payment and writes fresh nudge lines in the background.
-                MAIN.postDelayed(() -> refreshPack(c), 20000);
-            } catch (Exception e) {
-                Log.w(TAG, "upload failed, will retry: " + e.getClass().getSimpleName());
-                Prefs.requeue(c, q);
-            }
-        });
-    }
-
-    public static void refreshPack(Context c) {
-        run(() -> refreshPackNow(c));
-    }
-
-    static void refreshPackNow(Context c) {
+    /** Stores payments in the real database; shows a target alert if one is crossed. Call off the main thread. */
+    static int store(Context c, JSONArray list) {
+        if (list.length() == 0) return 0;
         try {
-            JSONObject pack = Api.get(c, "/api/nudge/pack");
-            Prefs.savePack(c, pack.toString());
-            Log.i(TAG, "nudge pack cached");
+            LocalApi.Added a = new LocalApi(c).addPayments(Db.real(c), list, "sms");
+            Log.i(TAG, "stored " + a.ids.size() + " new, " + a.duplicates + " duplicates");
+            if (!a.alerts.isEmpty()) Notifier.targetAlert(c, a.alerts.get(a.alerts.size() - 1));
+            if (a.ids.isEmpty()) refreshPack(c);
+            return a.ids.size();
         } catch (Exception e) {
-            Log.w(TAG, "pack refresh failed: " + e.getClass().getSimpleName());
+            Log.w(TAG, "store failed: " + e.getClass().getSimpleName());
+            return 0;
         }
     }
 
-    /** Reads payment SMS since the 1st of the month two months back (for the target suggestion). */
+    /** One new SMS: parse and store. Returns true if it was a new payment. Call off the main thread. */
+    public static boolean handleSms(Context c, String sender, String body, long timeMs, boolean withLocation) {
+        JSONObject p = parse(c, sender, body, timeMs, withLocation);
+        return p != null && store(c, new JSONArray().put(p)) > 0;
+    }
+
+    /** Rebuilds the cached pack from the phone's data (no AI, quick). */
+    public static void refreshPack(Context c) {
+        new LocalApi(c).refreshPackAsync(false);
+    }
+
+    /** Fresh AI lines (if a key is saved), then the pack. After a language change, for example. */
+    public static void rewriteLines(Context c) {
+        new LocalApi(c).refreshPackAsync(true);
+    }
+
+    /** Reads payment SMS since the 1st of the month two months back (for the target suggestion), once. */
     public static void importHistory(Context c) {
         run(() -> {
+            if (Prefs.imported(c)) return;
             long since = SmsParser.monthStartMillis(System.currentTimeMillis(), TimeZone.getDefault(), 2);
-            int n = 0;
+            JSONArray found = new JSONArray();
             try (Cursor cur = c.getContentResolver().query(Uri.parse("content://sms/inbox"),
                     new String[]{"address", "body", "date"}, "date >= ?", new String[]{String.valueOf(since)},
                     "date ASC")) {
                 if (cur != null) {
                     while (cur.moveToNext()) {
                         // Old SMS have no location: the map lets the user add a place by hand.
-                        if (handleSms(c, cur.getString(0), cur.getString(1), cur.getLong(2), false) != null) n++;
+                        JSONObject p = parse(c, cur.getString(0), cur.getString(1), cur.getLong(2), false);
+                        if (p != null) found.put(p);
                     }
                 }
             } catch (SecurityException e) {
                 Log.w(TAG, "SMS permission not granted; skipping import");
                 return;
             }
-            Log.i(TAG, "history import queued " + n + " payments");
+            Log.i(TAG, "history import found " + found.length() + " payments");
+            store(c, found);
             Prefs.setImported(c);
-            flush(c);
         });
     }
 
-    /** Converts the server pack JSON into the engine's plain-Java form. */
+    /** Converts the cached pack JSON into the engine's plain-Java form. */
     public static NudgeEngine.Pack pack(Context c) {
         NudgeEngine.Pack p = new NudgeEngine.Pack();
         String raw = Prefs.pack(c);
@@ -142,12 +138,7 @@ public final class Sync {
                 p.spentWeek = d.optString("spent_week", "—");
                 p.leftTillSunday = d.isNull("left_till_sunday") ? null : d.getString("left_till_sunday");
                 p.scope = d.optString("scope", "");
-                JSONObject ph = o.getJSONObject("placeholders");
-                Iterator<String> it = ph.keys();
-                while (it.hasNext()) {
-                    String k = it.next();
-                    if (!ph.isNull(k)) p.placeholders.put(k, ph.getString(k));
-                }
+                readMap(o.getJSONObject("placeholders"), p.placeholders);
                 JSONObject ai = o.optJSONObject("ai");
                 if (ai != null) {
                     for (String kind : new String[]{"food", "grocery"}) {
@@ -156,15 +147,23 @@ public final class Sync {
                                 a.optString("strength", "gentle")});
                     }
                 }
+                JSONObject pay = o.optJSONObject("pay");
+                if (pay != null) {
+                    p.paySpentWeek = pay.optString("spent_week", "—");
+                    p.payLeftTillSunday = pay.isNull("left_till_sunday") ? null : pay.optString("left_till_sunday");
+                    p.payNearLimit = pay.optBoolean("near_limit");
+                    JSONObject ph = pay.optJSONObject("placeholders");
+                    if (ph != null) readMap(ph, p.payPlaceholders);
+                }
                 readBackup(p, o.getJSONObject("backup"));
                 return p;
             }
         } catch (JSONException e) {
             Log.w(TAG, "bad pack, using bundled lines");
         }
-        // No pack yet (offline first run): the handwritten lines bundled with the app.
+        // No pack yet (first run): the handwritten lines bundled with the app.
         try (InputStream in = c.getAssets().open("nudge_lines.json")) {
-            JSONObject all = new JSONObject(new String(Api.readAll(in), StandardCharsets.UTF_8));
+            JSONObject all = new JSONObject(new String(Sarvam.readAll(in), StandardCharsets.UTF_8));
             readBackup(p, all.getJSONObject("en"));
         } catch (Exception ignored) {
             // engine has a final fallback line
@@ -172,21 +171,31 @@ public final class Sync {
         return p;
     }
 
+    private static void readMap(JSONObject from, java.util.Map<String, String> into) throws JSONException {
+        Iterator<String> it = from.keys();
+        while (it.hasNext()) {
+            String k = it.next();
+            if (!from.isNull(k)) into.put(k, from.getString(k));
+        }
+    }
+
     private static void readBackup(NudgeEngine.Pack p, JSONObject b) throws JSONException {
         Iterator<String> it = b.keys();
         while (it.hasNext()) {
             String m = it.next();
-            JSONArray a = b.getJSONArray(m);
+            JSONArray a = b.optJSONArray(m);
+            if (a == null) continue;
             List<String> l = new ArrayList<>();
             for (int i = 0; i < a.length(); i++) l.add(a.getString(i));
             p.backup.put(m, l);
         }
     }
 
+    /** Logs a tap on the overlay into the real database. */
     public static void logEvent(Context c, String line, String moment, String app, String action) {
         run(() -> {
             try {
-                Api.post(c, "/api/nudge/event", new JSONObject().put("line", line).put("moment", moment)
+                new LocalApi(c).event(Db.real(c), new JSONObject().put("line", line).put("moment", moment)
                         .put("app", app).put("action", action));
             } catch (Exception e) {
                 Log.w(TAG, "event log failed: " + e.getClass().getSimpleName());

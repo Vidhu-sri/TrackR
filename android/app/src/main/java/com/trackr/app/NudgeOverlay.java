@@ -19,7 +19,7 @@ import android.widget.TextView;
 import java.util.Calendar;
 
 /**
- * The nudge card drawn over the food app. From PaymentZeroFin's OverlayViewService (WindowManager,
+ * The nudge card drawn over the food or UPI app. From PaymentZeroFin's OverlayViewService (WindowManager,
  * TYPE_APPLICATION_OVERLAY), rebuilt as a card with the line, spent this week, what's left, and
  * "Continue" / "Not today" buttons. Everything comes from the cached pack: no network wait.
  */
@@ -79,10 +79,12 @@ public final class NudgeOverlay {
 
         LinearLayout stats = new LinearLayout(c);
         stats.setOrientation(LinearLayout.HORIZONTAL);
-        stats.addView(stat(c, "Spent this week", pack.spentWeek), new LinearLayout.LayoutParams(0, -2, 1));
+        boolean pay = "pay".equals(kind);   // UPI apps: the whole monthly budget
+        stats.addView(stat(c, "Spent this week", pay ? pack.paySpentWeek : pack.spentWeek), new LinearLayout.LayoutParams(0, -2, 1));
         View gap = new View(c);
         stats.addView(gap, new LinearLayout.LayoutParams(dp(c, 10), 1));
-        stats.addView(stat(c, "Left till Sunday", pack.leftTillSunday == null ? "—" : pack.leftTillSunday),
+        String left = pay ? pack.payLeftTillSunday : pack.leftTillSunday;
+        stats.addView(stat(c, "Left till Sunday", left == null ? "—" : left),
                 new LinearLayout.LayoutParams(0, -2, 1));
         card.addView(stats);
 

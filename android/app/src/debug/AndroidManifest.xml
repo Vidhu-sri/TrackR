@@ -1,10 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Debug builds only: plain HTTP to localhost (adb reverse), and the "Paste test SMS" screen. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
-    <application
-        android:networkSecurityConfig="@xml/network_security_config"
-        tools:ignore="UnusedAttribute">
+<!-- Debug builds only: the "Paste test SMS" screen. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
         <activity android:name=".TestSmsActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize" />
     </application>

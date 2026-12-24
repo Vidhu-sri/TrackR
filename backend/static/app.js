@@ -1,4 +1,5 @@
-/* TrackR web dashboard. Plain JS, no build step. All maths comes from the backend. */
+/* TrackR dashboard. Plain JS, no build step. All maths comes from code behind /api: the Android app's LocalApi
+   (through the JS bridge, on the phone) or the Python backend for the web demo. */
 "use strict";
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -28,7 +29,27 @@ if (hashParams.get("bill")) sessionStorage.setItem("trackr_bill", hashParams.get
 if (hashToken) { localStorage.setItem("trackr_token", hashToken); history.replaceState(null, "", location.pathname); }
 let token = localStorage.getItem("trackr_token");
 
+// On the phone there is no server: calls go through the bridge to LocalApi, which answers by id.
+const pending = {};
+let callSeq = 0;
+window.__trackrReply = (id, status, body) => {
+  const p = pending[id]; if (!p) return; delete pending[id];
+  let data = null; try { data = JSON.parse(body); } catch (_) { /* empty */ }
+  p({ ok: status < 400, status, data });
+};
+function bridgeCall(method, path, body) {
+  return new Promise((resolve) => { const id = "c" + (++callSeq); pending[id] = resolve; Android.api(id, method, path, body || ""); });
+}
+
 async function api(path, opts = {}) {
+  if (Android && Android.api) {
+    const method = opts.method || (opts.json !== undefined || opts.body ? "POST" : "GET");
+    const r = await bridgeCall(method, path, opts.json !== undefined ? JSON.stringify(opts.json) : "");
+    if (!r.ok) {
+      const err = new Error((r.data && r.data.detail) || "Something went wrong."); err.sarvam = r.data && r.data.sarvam_failed; err.status = r.status; throw err;
+    }
+    return r.data;
+  }
   const headers = { "X-TrackR-Token": token || "" };
   if (opts.json !== undefined) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(opts.json); }
   const res = await fetch(path, { method: opts.method || (opts.body ? "POST" : "GET"), headers, body: opts.body });
@@ -98,8 +119,14 @@ async function viewHome() {
     : `<div class="banner warn">You've used 80% of this month's target.</div>`).join("");
   if (Android && d.new_alerts.length) Android.notifyAlert(d.new_alerts[d.new_alerts.length - 1]);
 
+  const keyBanner = d.on_phone && !d.sarvam_key_set
+    ? `<div class="banner warn">Add your Sarvam API key in Settings for smart labels, witty nudges, bill reading and chat. Everything else works without it.
+        <button id="go-key" class="block" style="margin-top:10px">Add my key</button></div>` : "";
+  const empty = d.on_phone && !d.settings.is_demo && d.count === 0
+    ? `<section class="card"><h2>No payments yet this month</h2><p class="muted small">TrackR adds UPI payments from your bank SMS as they arrive. Want to look around first?</p>
+        <button id="try-demo" class="block">Try with demo data</button></section>` : "";
   $("#view").innerHTML = `
-    ${alerts}
+    ${alerts}${keyBanner}${empty}
     <section class="card">
       <div class="muted small">Spent in ${esc(d.month)}</div>
       <div class="hero-num">${R(s.spent)}</div>
@@ -123,6 +150,7 @@ async function viewHome() {
       <div class="chips" style="margin-top:10px">
         <button class="chip" data-app="zomato">Zomato</button><button class="chip" data-app="swiggy">Swiggy</button>
         <button class="chip" data-app="blinkit">Blinkit</button><button class="chip" data-app="zomato" data-hour="0">Zomato at 12:40 am</button>
+        ${d.on_phone ? `<button class="chip" data-app="gpay">Google Pay</button>` : ""}
       </div>
     </section>
     <section class="card">
@@ -157,6 +185,8 @@ async function viewHome() {
   if (d.needs_review.length) renderReview(d.needs_review);
   $$("[data-app]").forEach((b) => (b.onclick = () => previewNudge(b.dataset.app, b.dataset.hour)));
   $("#buy-go").onclick = buy;
+  if ($("#go-key")) $("#go-key").onclick = () => go("more");
+  if ($("#try-demo")) $("#try-demo").onclick = startDemo;
 }
 
 function targetSuggest(d) {
@@ -191,14 +221,21 @@ function renderReview(items) {
   });
 }
 
+async function startDemo() {
+  toast("Setting up demo data…");
+  try { await api("/api/demo", { method: "POST" }); toast("Showing demo data. Leave it any time in Settings."); go("home"); }
+  catch (e) { toast(e.message); }
+}
+const APP_NAMES = { zomato: "Zomato", swiggy: "Swiggy", blinkit: "Blinkit", gpay: "Google Pay" };
+
 async function previewNudge(app, hour) {
   const box = $("#overlay-preview");
   box.hidden = false;
-  box.innerHTML = `<div class="nudge"><div class="app">Opening ${esc(app)}</div><p class="line"><span class="spin"></span> Thinking of something witty…</p></div>`;
+  box.innerHTML = `<div class="nudge"><div class="app">Opening ${esc(APP_NAMES[app] || app)}</div><p class="line"><span class="spin"></span> Thinking of something witty…</p></div>`;
   try {
     const n = await api("/api/nudge/preview", { json: { app, hour: hour !== undefined ? +hour : null } });
     box.innerHTML = `<div class="nudge ${n.strength}">
-      <div class="app">${esc(app)} · ${n.source === "ai" ? "written by Sarvam 105B, picked by Prism" : "backup line"} · ${esc(n.strength)}</div>
+      <div class="app">${esc(APP_NAMES[app] || app)} · ${n.source === "ai" ? "written by Sarvam 105B, picked by Prism" : n.moment === "budget" ? "budget line" : "backup line"} · ${esc(n.strength)}</div>
       <p class="line">${esc(n.line)}</p>
       <div class="grid2"><div class="stat"><div class="k">Spent this week</div><div class="v">${esc(n.spent_week)}</div></div>
         <div class="stat"><div class="k">Left till Sunday</div><div class="v">${esc(n.left_till_sunday || "—")}</div></div></div>
@@ -207,7 +244,7 @@ async function previewNudge(app, hour) {
     $$("[data-act]", box).forEach((b) => (b.onclick = async () => {
       const r = await api("/api/nudge/event", { json: { line: n.line, moment: n.moment, app, action: b.dataset.act } });
       box.hidden = true;
-      if (b.dataset.act === "not_today") toast(`Nice. About ${R(r.saved)} stays with you.`);
+      if (b.dataset.act === "not_today") toast(r.saved ? `Nice. About ${R(r.saved)} stays with you.` : "Nice. That money stays with you.");
       if (tab === "home") go("home");
     }));
   } catch (e) {
@@ -242,16 +279,27 @@ async function viewBills() {
       <label class="btn primary block" style="text-align:center;margin:12px 0 0;color:#fff;font-size:17px">Upload a bill
         <input id="bill-file" type="file" accept="application/pdf,image/png,image/jpeg" hidden></label>
       <button id="bill-sample" class="block" style="margin-top:10px">Use the sample bill</button>
-      <p class="small" style="margin-top:8px"><a href="/api/bills/sample.pdf" target="_blank" rel="noopener">See the sample bill</a> ·
+      <p class="small" style="margin-top:8px"><a href="/api/bills/sample.pdf" id="see-sample" target="_blank" rel="noopener">See the sample bill</a> ·
         <a href="#" id="bill-manual">Enter a bill by hand</a></p>
     </section>
     <div id="bill-area"></div>`;
   $("#bill-file").onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
+    if (Android && Android.api) {
+      if (f.size > 20 * 1024 * 1024) return toast("That file is over 20 MB");
+      startBill(() => new Promise((ok, fail) => {
+        const fr = new FileReader();
+        fr.onload = () => api("/api/bills", { json: { name: f.name, type: f.type, data_b64: String(fr.result).split(",")[1] || "" } }).then(ok, fail);
+        fr.onerror = () => fail(new Error("Couldn't read that file"));
+        fr.readAsDataURL(f);
+      }));
+      return;
+    }
     const fd = new FormData(); fd.append("file", f);
     startBill(() => api("/api/bills", { method: "POST", body: fd }));
   };
   $("#bill-sample").onclick = () => startBill(() => api("/api/bills/sample", { method: "POST" }));
+  if (Android && Android.openSampleBill) $("#see-sample").onclick = (e) => { e.preventDefault(); Android.openSampleBill(); };
   $("#bill-manual").onclick = (e) => { e.preventDefault(); bill = blankBill(); renderBill(); };
   const pending = sessionStorage.getItem("trackr_bill");
   if (pending) { sessionStorage.removeItem("trackr_bill"); pollBill(+pending, Date.now()); }
@@ -658,7 +706,7 @@ async function viewMore() {
     <section class="card"><h2>Nudges</h2>
       <label for="lang">Nudge language</label>
       <select id="lang"><option value="en">English</option><option value="hinglish">Hinglish</option><option value="kn">ಕನ್ನಡ Kannada</option></select>
-      <label class="row" style="color:var(--ink);margin-top:14px"><input type="checkbox" id="nudges_on" style="width:auto;min-height:0"> Show a nudge when I open Zomato, Swiggy or Blinkit</label>
+      <label class="row" style="color:var(--ink);margin-top:14px"><input type="checkbox" id="nudges_on" style="width:auto;min-height:0"> Show a nudge when I open Zomato, Swiggy or Blinkit${Android ? ", or a UPI app like Google Pay" : ""}</label>
       <label class="row" style="color:var(--ink)"><input type="checkbox" id="notify_on" style="width:auto;min-height:0"> One reminder a day, 20 minutes before I usually order</label>
     </section>
     <section class="card"><h2>Targets</h2>
@@ -667,7 +715,14 @@ async function viewMore() {
       <label for="t-groc">Groceries target (₹, optional)</label><input id="t-groc" type="number" min="0" value="${ct.groceries ? ct.groceries / 100 : ""}">
       <button id="t-save" class="block" style="margin-top:12px">Save targets</button>
     </section>
-    ${Android ? `<section class="card"><h2>Phone</h2>
+    ${Android ? `<section class="card"><h2>Sarvam API key</h2>
+      <p class="small muted">TrackR calls Sarvam straight from this phone with your own key, for labels, nudges, bills and chat. It's stored encrypted on this phone and never sent anywhere else. Get one at dashboard.sarvam.ai.</p>
+      <div id="key-state" class="small" style="margin:8px 0"></div>
+      <div class="row"><input id="key-in" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key" maxlength="200">
+        <button id="key-save">Save</button></div>
+      <button id="key-del" class="ghost" hidden>Remove key</button>
+    </section>
+    <section class="card"><h2>Phone</h2>
       <button id="perm" class="block">Permissions</button>
       ${Android.isDebug() ? `<button id="testsms" class="block" style="margin-top:10px">Paste test SMS (debug)</button>` : ""}</section>` : ""}
     <section class="card"><h2>Payments this month</h2>
@@ -681,9 +736,10 @@ async function viewMore() {
         ${p.is_online ? "· online" : ""}</div></span><span class="amt">${R(p.amount)}</span></li>`).join("")}</ul>
     </section>
     <section class="card"><h2>Your data</h2>
-      <p class="small muted">TrackR stores only amount, merchant, time, reference number and (if you allow) location. Never your SMS text.</p>
+      <p class="small muted">TrackR stores only amount, merchant, time, reference number and (if you allow) location${Android ? ", on this phone" : ""}. Never your SMS text.</p>
       <button id="del" class="block danger">Delete my data</button>
-      ${d.settings.is_demo ? `<button id="exit" class="block" style="margin-top:10px">Leave the demo</button>` : ""}
+      ${d.settings.is_demo ? `<button id="exit" class="block" style="margin-top:10px">Leave the demo</button>`
+        : Android ? `<button id="try-demo2" class="block" style="margin-top:10px">Try with demo data</button>` : ""}
     </section>
     <p class="small muted" style="text-align:center">Labels by Sarvam Prism · words by Sarvam 105B · bills by Sarvam Document AI</p>`;
 
@@ -707,14 +763,39 @@ async function viewMore() {
     toast("Payment added"); viewMore();
   };
   if ($("#perm")) $("#perm").onclick = () => Android.openPermissions();
+  if ($("#key-in")) bindKey();
+  if ($("#try-demo2")) $("#try-demo2").onclick = startDemo;
   if ($("#testsms")) $("#testsms").onclick = () => Android.openTestSms();
   $("#del").onclick = async () => {
-    if (!confirm("Delete all your TrackR data from the server? This can't be undone.")) return;
+    const where = Android ? (d.settings.is_demo ? "the demo data" : "all your TrackR data on this phone") : "all your TrackR data from the server";
+    if (!confirm(`Delete ${where}? This can't be undone.`)) return;
     await api("/api/me", { method: "DELETE" });
     if (Android) { Android.dataDeleted(); return; }
     localStorage.removeItem("trackr_token"); token = null; landing();
   };
-  if ($("#exit")) $("#exit").onclick = () => { localStorage.removeItem("trackr_token"); token = null; landing(); };
+  if ($("#exit")) $("#exit").onclick = async () => {
+    if (Android && Android.api) { await api("/api/demo", { method: "DELETE" }); toast("Back to your own data"); go("home"); return; }
+    localStorage.removeItem("trackr_token"); token = null; landing();
+  };
+}
+
+async function bindKey() {
+  const show = (set) => {
+    $("#key-state").innerHTML = set ? `<span style="color:var(--accent);font-weight:650">✓ Key saved</span>` : `<span class="muted">No key yet. Sarvam features show a message until you add one.</span>`;
+    $("#key-del").hidden = !set; $("#key-in").placeholder = set ? "Paste a new key to replace it" : "Paste your key";
+  };
+  show((await api("/api/key")).set);
+  $("#key-save").onclick = async () => {
+    const key = $("#key-in").value.trim(); if (!key) return toast("Paste your key first");
+    $("#key-save").disabled = true; $("#key-state").innerHTML = `<span class="spin"></span> Checking the key with Sarvam…`;
+    try { const r = await api("/api/key", { method: "PUT", json: { key } }); $("#key-in").value = ""; show(true); toast(r.message, 5000); }
+    catch (e) { show(false); toast(e.message, 5000); }
+    $("#key-save").disabled = false;
+  };
+  $("#key-del").onclick = async () => {
+    if (!confirm("Remove your Sarvam key from this phone? Smart features pause until you add one again.")) return;
+    await api("/api/key", { method: "DELETE" }); show(false); toast("Key removed");
+  };
 }
 
 start();

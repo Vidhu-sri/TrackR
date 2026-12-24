@@ -86,7 +86,8 @@ public class NudgeEngineTest {
 
     @Test public void upiAppsGetTheBudgetLineAtAnyHour() {
         NudgeEngine.Pack p = pack();
-        p.spentWeek = "₹1,840";
+        p.payPlaceholders.put("left", "260");
+        p.payPlaceholders.put("spent", "1,840");
         p.backup.put("budget", Arrays.asList("₹{left} left till Sunday. Is this payment a need?",
                 "₹{spent} spent this week. Sure about this one?"));
         assertEquals("pay", NudgeEngine.appKind("com.google.android.apps.nbu.paisa.user"));

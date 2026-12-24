@@ -11,29 +11,40 @@ import android.util.Log;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
-import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
- * The dashboard is the backend's mobile web page in a WebView. The phone adds what a browser can't:
- * SMS, the overlay, location, sharing. A JS bridge (window.TrackRAndroid) connects the two.
+ * The dashboard is a web page bundled in the app (assets/web, copied from backend/static), served from a
+ * private origin. Its API calls go through the JS bridge to LocalApi on the phone: there is no server.
+ * The phone adds what a browser can't: SMS, the overlay, location, sharing.
  */
 public class MainActivity extends Activity {
+    static final String ORIGIN = "https://trackr.local";
     private static final int PICK_FILE = 7;
+    private final ExecutorService apiPool = Executors.newFixedThreadPool(3);
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
+    private LocalApi api;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        api = new LocalApi(this);
         if (!Prefs.onboarded(this)) {
             startActivity(new Intent(this, PermissionsActivity.class));
         }
@@ -43,24 +54,26 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
         web.addJavascriptInterface(new Bridge(), "TrackRAndroid");
         web.setWebViewClient(new WebViewClient() {
             @Override
-            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
-                if (u.toString().startsWith(Api.base())) return false;
-                startActivity(new Intent(Intent.ACTION_VIEW, u)); // links like wa.me or OSM credits
-                return true;
+                if (!"trackr.local".equals(u.getHost())) return null;   // Leaflet and map tiles load normally
+                return asset(u.getPath());
             }
 
             @Override
-            public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r.isForMainFrame()) {
-                    v.loadData("<body style='font:18px sans-serif;padding:24px;background:#F6F4EE;color:#15201C'>"
-                            + "<h2>Can't reach the TrackR server</h2><p>For the local backend, connect the phone by "
-                            + "USB and run <b>adb reverse tcp:8000 tcp:8000</b>, then reopen TrackR.</p>"
-                            + "<p>Nudges still work offline from the saved lines.</p></body>", "text/html", "utf-8");
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if ("trackr.local".equals(u.getHost())) return false;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, u));   // links like wa.me or OSM credits
+                } catch (Exception ignored) {
+                    // no app for it
                 }
+                return true;
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -80,9 +93,24 @@ public class MainActivity extends Activity {
         load(getIntent());
     }
 
+    /** Serves the bundled page: / and /index.html, and /static/* from assets/web. */
+    private WebResourceResponse asset(String path) {
+        String name;
+        if (path == null || path.equals("/") || path.equals("/index.html")) name = "index.html";
+        else if (path.startsWith("/static/") && !path.contains("..")) name = path.substring("/static/".length());
+        else return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", null, null);
+        String mime = name.endsWith(".js") ? "application/javascript" : name.endsWith(".css") ? "text/css" : "text/html";
+        try {
+            InputStream in = getAssets().open("web/" + name);
+            return new WebResourceResponse(mime, "utf-8", in);
+        } catch (IOException e) {
+            return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", null, null);
+        }
+    }
+
     private void load(Intent i) {
         String extra = i != null ? i.getStringExtra("hash") : null;
-        web.loadUrl(Api.base() + "/#token=" + Prefs.token(this) + (extra != null ? "&" + extra : ""));
+        web.loadUrl(ORIGIN + "/index.html#token=phone" + (extra != null ? "&" + extra : ""));
     }
 
     @Override
@@ -97,7 +125,6 @@ public class MainActivity extends Activity {
         if (Prefs.onboarded(this)) {
             AppMonitorService.start(this);
             if (!Prefs.imported(this) && PermissionsActivity.smsAllowed(this)) Sync.importHistory(this);
-            Sync.flush(this);
             Sync.refreshPack(this);
         }
     }
@@ -118,8 +145,34 @@ public class MainActivity extends Activity {
         else super.onBackPressed();
     }
 
+    @Override
+    protected void onDestroy() {
+        apiPool.shutdown();
+        super.onDestroy();
+    }
+
+    private File shareFile(String name, byte[] data) throws IOException {
+        File dir = new File(getCacheDir(), "share");
+        if (!dir.exists() && !dir.mkdirs()) throw new IOException("no cache dir");
+        File f = new File(dir, name);
+        try (FileOutputStream o = new FileOutputStream(f)) {
+            o.write(data);
+        }
+        return f;
+    }
+
     /** Methods the web page can call. Only harmless, user-initiated actions. */
     class Bridge {
+        /** The page's API call; the answer comes back through window.__trackrReply(id, status, body). */
+        @JavascriptInterface
+        public void api(String id, String method, String path, String body) {
+            apiPool.execute(() -> {
+                LocalApi.Response r = api.handle(method, path, body);
+                String js = "window.__trackrReply(" + JSONObject.quote(id) + "," + r.status + "," + JSONObject.quote(r.body) + ")";
+                web.post(() -> web.evaluateJavascript(js, null));
+            });
+        }
+
         @JavascriptInterface
         public boolean isDebug() {
             return BuildConfig.DEBUG;
@@ -140,14 +193,27 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** After a language or nudge setting change: new lines in the new language. */
         @JavascriptInterface
         public void refreshPack() {
-            Sync.refreshPack(MainActivity.this);
+            Sync.rewriteLines(MainActivity.this);
         }
 
         @JavascriptInterface
         public void notifyAlert(int level) {
-            Notifier.targetAlert(MainActivity.this, level);
+            if (!Prefs.demoMode(MainActivity.this)) Notifier.targetAlert(MainActivity.this, level);
+        }
+
+        @JavascriptInterface
+        public void openSampleBill() {
+            try {
+                shareFile("sample_bill.pdf", SampleBill.build(System.currentTimeMillis() - Money.DAY));
+                Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://com.trackr.app.share/sample_bill.pdf"),
+                        "application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(Intent.createChooser(i, "Open the sample bill"));
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "No app to open PDFs", Toast.LENGTH_SHORT).show());
+            }
         }
 
         @JavascriptInterface
@@ -164,12 +230,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void shareImage(String base64Png) {
             try {
-                File dir = new File(getCacheDir(), "share");
-                if (!dir.exists() && !dir.mkdirs()) return;
-                File f = new File(dir, "trackr-report.png");
-                try (FileOutputStream o = new FileOutputStream(f)) {
-                    o.write(Base64.decode(base64Png, Base64.DEFAULT));
-                }
+                shareFile("trackr-report.png", Base64.decode(base64Png, Base64.DEFAULT));
                 Uri uri = Uri.parse("content://com.trackr.app.share/trackr-report.png");
                 Intent i = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -181,11 +242,8 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void dataDeleted() {
-            // Server data is gone; start over with a fresh token.
-            Prefs.resetToken(MainActivity.this);
             runOnUiThread(() -> {
-                Toast.makeText(MainActivity.this, "Your TrackR data was deleted", Toast.LENGTH_LONG).show();
-                Prefs.setOnboarded(MainActivity.this);
+                Toast.makeText(MainActivity.this, "Your TrackR data was deleted from this phone", Toast.LENGTH_LONG).show();
                 load(null);
             });
         }

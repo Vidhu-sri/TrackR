@@ -13,7 +13,7 @@ import org.json.JSONObject;
 
 import java.io.InputStream;
 
-/** "Share → TrackR" from any app: a bill PDF, photo or screenshot goes to Document AI via the backend. */
+/** "Share → TrackR" from any app: a bill PDF, photo or screenshot goes to Sarvam Document AI with your key. */
 public class ShareBillActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
@@ -25,17 +25,19 @@ public class ShareBillActivity extends Activity {
             return;
         }
         String mime = in.getType() != null ? in.getType() : getContentResolver().getType(uri);
-        Toast.makeText(this, "Sending the bill to TrackR…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Reading the bill…", Toast.LENGTH_SHORT).show();
         String name = displayName(uri);
         Sync.run(() -> {
             try (InputStream is = getContentResolver().openInputStream(uri)) {
-                byte[] data = Api.readAll(is);
+                byte[] data = Sarvam.readAll(is);
                 if (data.length > 20 * 1024 * 1024) throw new Exception("That file is over 20 MB");
-                JSONObject r = Api.upload(this, "/api/bills", name, mime == null ? "application/pdf" : mime, data);
-                startActivity(Sync.openDashboard(this, "bill=" + r.getInt("id")));
+                String type = LocalApi.billType(mime, name);
+                JSONObject r = new LocalApi(this).newBill(Db.current(this), data, name, type);
+                // The Bills tab follows the job; if it failed, it shows why and offers to type the bill in.
+                startActivity(Sync.openDashboard(this, "bill=" + r.getLong("id")));
             } catch (Exception e) {
                 Log.w(Sync.TAG, "bill share failed: " + e.getClass().getSimpleName());
-                String msg = e.getMessage() != null ? e.getMessage() : "Couldn't send the bill";
+                String msg = e.getMessage() != null ? e.getMessage() : "Couldn't read the bill";
                 runOnUiThread(() -> Toast.makeText(this, msg, Toast.LENGTH_LONG).show());
             }
             runOnUiThread(this::finish);

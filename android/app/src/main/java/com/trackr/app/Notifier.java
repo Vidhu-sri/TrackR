@@ -24,7 +24,7 @@ public final class Notifier {
         return b.setSmallIcon(R.drawable.ic_stat).setContentIntent(open).setAutoCancel(true);
     }
 
-    /** Once at 80% and once at 100% of the monthly target (the server decides "once"). */
+    /** Once at 80% and once at 100% of the monthly target (the alerts table decides "once"). */
     public static void targetAlert(Context c, int level) {
         if (!can(c)) return;
         String text = level >= 100 ? "You've crossed this month's target. TrackR will nudge a little harder."
@@ -44,6 +44,6 @@ public final class Notifier {
 
     static Notification monitor(Context c) {
         return builder(c, TrackRApp.CH_MONITOR).setContentTitle("TrackR is on")
-                .setContentText("Ready to nudge when you open Zomato, Swiggy or Blinkit").setOngoing(true).build();
+                .setContentText("Ready to nudge when you open a food, grocery or UPI app").setOngoing(true).build();
     }
 }

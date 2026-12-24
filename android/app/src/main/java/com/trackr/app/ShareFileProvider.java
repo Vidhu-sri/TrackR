@@ -11,7 +11,7 @@ import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.FileNotFoundException;
 
-/** Serves the shared report image from cache/share, read-only, with no extra library. */
+/** Serves shared files (the report image, the sample bill) from cache/share, read-only, with no extra library. */
 public class ShareFileProvider extends ContentProvider {
     private File file(Uri uri) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
@@ -46,7 +46,8 @@ public class ShareFileProvider extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
-        return "image/png";
+        String name = uri.getLastPathSegment();
+        return name != null && name.endsWith(".pdf") ? "application/pdf" : "image/png";
     }
 
     @Override

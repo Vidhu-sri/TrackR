@@ -27,7 +27,7 @@ import java.util.Map;
 
 /**
  * From PaymentZeroFin's UPIAppMonitorService: a foreground service that watches UsageStats.
- * Changes: Zomato, Swiggy and Blinkit are monitored; it checks every 1 second (was 5) and only while
+ * Changes: Zomato, Swiggy, Blinkit and UPI apps are monitored; it checks every 1 second (was 5) and only while
  * the screen is on; the nudge comes from the cached pack so the overlay shows within 2 seconds.
  */
 public class AppMonitorService extends Service {
@@ -117,7 +117,6 @@ public class AppMonitorService extends Service {
         if (now - lastPack > PACK_REFRESH_MS) {
             lastPack = now;
             Sync.refreshPack(this);
-            Sync.flush(this);
         }
         if (now - lastMinuteCheck > 60_000) {
             lastMinuteCheck = now;

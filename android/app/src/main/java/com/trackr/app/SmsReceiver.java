@@ -12,7 +12,7 @@ import java.util.Map;
 
 /**
  * New payment SMS. From PaymentZeroFin's SMSReceiver (its parsing was commented out); now it joins
- * multi-part messages, parses on the phone, saves the location if allowed, and queues only the fields.
+ * multi-part messages, parses on the phone, saves the location if allowed, and stores only the fields.
  */
 public class SmsReceiver extends BroadcastReceiver {
     @Override
@@ -35,12 +35,9 @@ public class SmsReceiver extends BroadcastReceiver {
             try {
                 int n = 0;
                 for (Map.Entry<String, StringBuilder> e : bySender.entrySet()) {
-                    if (Sync.handleSms(app, e.getKey(), e.getValue().toString(), t, true) != null) n++;
+                    if (Sync.handleSms(app, e.getKey(), e.getValue().toString(), t, true)) n++;
                 }
-                if (n > 0) {
-                    Log.i(Sync.TAG, "payment SMS queued");
-                    Sync.flush(app);
-                }
+                if (n > 0) Log.i(Sync.TAG, "payment SMS stored");
             } finally {
                 pending.finish();
             }

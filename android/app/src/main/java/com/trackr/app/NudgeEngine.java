@@ -10,8 +10,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Picks the line to show when a food or grocery app opens, from the pack cached on the phone.
- * No network here, so the overlay never waits. Same moment rules as backend/app/nudges.py.
+ * Picks the line to show when a food, grocery or UPI app opens, from the pack cached on the phone.
+ * No network here, so the overlay never waits. Same moment rules as Nudges.pickMoment.
  * Pure Java for JVM unit tests.
  */
 public final class NudgeEngine {
@@ -29,6 +29,11 @@ public final class NudgeEngine {
         public Map<String, String> placeholders = new HashMap<>();   // left, last, days, n, num, orders
         public Map<String, String[]> ai = new HashMap<>();           // kind -> {moment, line, strength}
         public Map<String, List<String>> backup = new HashMap<>();   // moment -> templates
+        // UPI apps: the whole monthly budget, not the food one.
+        public Map<String, String> payPlaceholders = new HashMap<>();  // left, spent
+        public String paySpentWeek = "—";
+        public String payLeftTillSunday;
+        public boolean payNearLimit;
     }
 
     public static final class Nudge {
@@ -109,11 +114,9 @@ public final class NudgeEngine {
         if (ai != null && moment.equals(ai[0]) && ai[1] != null && !recent.contains(norm(ai[1]))) {
             return new Nudge(ai[1], moment, ai[2], "ai");
         }
-        Map<String, String> vals = new HashMap<>(p.placeholders);
+        boolean pay = "budget".equals(moment);
+        Map<String, String> vals = new HashMap<>(pay ? p.payPlaceholders : p.placeholders);
         vals.put("time", clock(hour, minute));
-        if (p.spentWeek != null && p.spentWeek.startsWith("₹") && !"₹0".equals(p.spentWeek)) {
-            vals.put("spent", p.spentWeek.substring(1));
-        }
         List<String> lines = new ArrayList<>();
         List<String> templates = p.backup.get(moment);
         if (templates != null) {
@@ -122,7 +125,7 @@ public final class NudgeEngine {
                 if (s != null) lines.add(s);
             }
         }
-        String strength = "near_limit".equals(moment) || ("budget".equals(moment) && p.nearLimit) ? "strong" : "gentle";
+        String strength = "near_limit".equals(moment) || (pay && p.payNearLimit) ? "strong" : "gentle";
         for (String s : lines) {
             if (!recent.contains(norm(s))) return new Nudge(s, moment, strength, "backup");
         }
