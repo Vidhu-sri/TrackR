@@ -83,4 +83,29 @@ public class NudgeEngineTest {
         assertEquals("grocery", NudgeEngine.appKind("com.grofers.customerapp"));
         assertNull(NudgeEngine.appKind("com.whatsapp"));
     }
+
+    @Test public void upiAppsGetTheBudgetLineAtAnyHour() {
+        NudgeEngine.Pack p = pack();
+        p.spentWeek = "₹1,840";
+        p.backup.put("budget", Arrays.asList("₹{left} left till Sunday. Is this payment a need?",
+                "₹{spent} spent this week. Sure about this one?"));
+        assertEquals("pay", NudgeEngine.appKind("com.google.android.apps.nbu.paisa.user"));
+        assertEquals("pay", NudgeEngine.appKind("com.phonepe.app"));
+        assertEquals("Google Pay", NudgeEngine.appName("com.google.android.apps.nbu.paisa.user"));
+        assertEquals("budget", NudgeEngine.pickMoment(p, "pay", 0));   // not the late-night food joke
+        NudgeEngine.Nudge n = NudgeEngine.choose(p, "pay", 0, 30, new HashSet<>());
+        assertEquals("₹260 left till Sunday. Is this payment a need?", n.line);
+        n = NudgeEngine.choose(p, "pay", 0, 30, new HashSet<>(Collections.singletonList(NudgeEngine.norm(n.line))));
+        assertEquals("₹1,840 spent this week. Sure about this one?", n.line);
+    }
+
+    @Test public void budgetLineWithoutDataHasNoNumbers() {
+        NudgeEngine.Pack p = new NudgeEngine.Pack();
+        p.backup.put("budget", Collections.singletonList("₹{left} left till Sunday. Is this payment a need?"));
+        assertEquals("Quick pause before you pay. Is this one needed?", NudgeEngine.choose(p, "pay", 14, 0, new HashSet<>()).line);
+    }
+
+    @Test public void normKeepsKannadaVowelSigns() {
+        assertEquals("ಖಚಿತವಾ 12", NudgeEngine.norm("ಖಚಿತವಾ? 12!"));
+    }
 }

@@ -42,7 +42,12 @@ public final class NudgeEngine {
         }
     }
 
+    /** UPI apps: they get a plain budget line, not a food joke. */
+    public static final String[] UPI_APPS = {"com.google.android.apps.nbu.paisa.user", "com.phonepe.app",
+            "net.one97.paytm", "in.org.npci.upiapp"};
+
     public static String appKind(String pkg) {
+        for (String u : UPI_APPS) if (u.equals(pkg)) return "pay";
         if ("com.grofers.customerapp".equals(pkg)) return "grocery";
         if ("com.application.zomato".equals(pkg) || "in.swiggy.android".equals(pkg)) return "food";
         return null;
@@ -53,11 +58,16 @@ public final class NudgeEngine {
             case "com.application.zomato": return "Zomato";
             case "in.swiggy.android": return "Swiggy";
             case "com.grofers.customerapp": return "Blinkit";
+            case "com.google.android.apps.nbu.paisa.user": return "Google Pay";
+            case "com.phonepe.app": return "PhonePe";
+            case "net.one97.paytm": return "Paytm";
+            case "in.org.npci.upiapp": return "BHIM";
             default: return "";
         }
     }
 
     public static String pickMoment(Pack p, String kind, int hour) {
+        if ("pay".equals(kind)) return "budget";
         if (hour >= 23 || hour < 4) return "late_night";
         if (p.nearLimit && p.hasLeft) return "near_limit";
         if ("grocery".equals(kind)) return "grocery_run";
@@ -87,7 +97,7 @@ public final class NudgeEngine {
     }
 
     public static String norm(String s) {
-        return s.toLowerCase(Locale.ROOT).replaceAll("(?U)\\W+", " ").trim();
+        return s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]+", " ").trim();
     }
 
     /**
@@ -101,6 +111,9 @@ public final class NudgeEngine {
         }
         Map<String, String> vals = new HashMap<>(p.placeholders);
         vals.put("time", clock(hour, minute));
+        if (p.spentWeek != null && p.spentWeek.startsWith("₹") && !"₹0".equals(p.spentWeek)) {
+            vals.put("spent", p.spentWeek.substring(1));
+        }
         List<String> lines = new ArrayList<>();
         List<String> templates = p.backup.get(moment);
         if (templates != null) {
@@ -109,12 +122,13 @@ public final class NudgeEngine {
                 if (s != null) lines.add(s);
             }
         }
-        String strength = "near_limit".equals(moment) ? "strong" : "gentle";
+        String strength = "near_limit".equals(moment) || ("budget".equals(moment) && p.nearLimit) ? "strong" : "gentle";
         for (String s : lines) {
             if (!recent.contains(norm(s))) return new Nudge(s, moment, strength, "backup");
         }
         if (!lines.isEmpty()) return new Nudge(lines.get(0), moment, strength, "backup");
         // Nothing fits (e.g. no data yet): a plain, number-free line.
+        if ("budget".equals(moment)) return new Nudge("Quick pause before you pay. Is this one needed?", moment, "gentle", "backup");
         return new Nudge("Quick pause. Is this a want or a need?", moment, "gentle", "backup");
     }
 }

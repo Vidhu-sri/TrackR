@@ -346,7 +346,7 @@ class NudgeEvent(BaseModel):
 def nudge_event(e: NudgeEvent, dev: str = Depends(device)):
     saved = 0
     with db.tx() as con:
-        if e.action == "not_today":
+        if e.action == "not_today" and e.moment != "budget":  # a UPI app: the amount skipped is unknown
             f = stats.nudge_facts(con, dev, now())
             saved = f["avg_grocery_order"] if (e.app or "").lower() == "blinkit" else f["avg_food_order"]
         con.execute("INSERT INTO nudge_events(device, line, moment, app, action, saved, created_ms) "

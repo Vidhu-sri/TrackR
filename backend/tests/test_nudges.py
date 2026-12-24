@@ -44,7 +44,7 @@ def test_backup_lines_filled_by_code_for_every_language_and_moment():
 
 def test_backup_lines_have_5_per_moment_and_are_short():
     for lang, moments in nudges.BACKUP.items():
-        assert set(moments) == set(nudges.MOMENTS)
+        assert set(moments) == set(nudges.MOMENTS) | {"budget"}
         for m, lines in moments.items():
             assert len(lines) == 5
             for s in lines:

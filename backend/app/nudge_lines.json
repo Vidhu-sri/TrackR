@@ -1,5 +1,5 @@
 {
-  "_doc": "Handwritten backup lines. Placeholders are filled by code from computed facts: {left} {last} {days} {n} (ordinal, e.g. 4th) {num} {orders} {time}. A line whose placeholder has no value is skipped. Also bundled into the Android app.",
+  "_doc": "Handwritten backup lines. Placeholders are filled by code from computed facts: {left} {last} {days} {n} (ordinal, e.g. 4th) {num} {orders} {time} {spent} (spent this week). 'budget' is shown when a UPI app opens. A line whose placeholder has no value is skipped. Also bundled into the Android app.",
   "en": {
     "near_limit": [
       "₹{left} left till Sunday. Let's make it a love story, not a thriller.",
@@ -35,6 +35,13 @@
       "{days}-day home-food streak. Legends keep going.",
       "{days} days strong. Your wallet wrote you a thank-you note.",
       "{days} days, no orders. Is this growth? It looks like growth."
+    ],
+    "budget": [
+      "₹{left} left till Sunday. Is this payment a need?",
+      "₹{spent} spent this week. Sure about this one?",
+      "₹{left} left this week. Pay only what you planned.",
+      "Quick check: only ₹{left} left till Sunday.",
+      "₹{spent} gone this week. Is this one worth it?"
     ]
   },
   "hinglish": {
@@ -72,6 +79,13 @@
       "{days} din ka ghar ka khana streak. Legend ho.",
       "{days} din strong. Wallet ne thank-you note bheja hai.",
       "{days} din, koi order nahi. Ye growth hai, boss."
+    ],
+    "budget": [
+      "Sunday tak ₹{left} bacha hai. Ye payment zaroori hai?",
+      "Is hafte ₹{spent} kharch ho gaye. Pakka?",
+      "₹{left} bacha hai is hafte. Sirf plan wala payment.",
+      "Ek second: Sunday tak sirf ₹{left} bacha hai.",
+      "₹{spent} already gaye is hafte. Ye worth hai?"
     ]
   },
   "kn": {
@@ -109,6 +123,13 @@
       "{days} ದಿನದ ಮನೆ ಊಟದ ಸ್ಟ್ರೀಕ್. ನೀವು ಲೆಜೆಂಡ್.",
       "{days} ದಿನ ಸ್ಟ್ರಾಂಗ್. ವಾಲೆಟ್ ಥ್ಯಾಂಕ್ಯೂ ಹೇಳ್ತಿದೆ.",
       "{days} ದಿನ, ಆರ್ಡರ್ ಇಲ್ಲ. ಇದು ಗ್ರೋತ್, ಬಾಸ್."
+    ],
+    "budget": [
+      "ಭಾನುವಾರದವರೆಗೆ ₹{left} ಉಳಿದಿದೆ. ಈ ಪಾವತಿ ಅಗತ್ಯವೇ?",
+      "ಈ ವಾರ ₹{spent} ಖರ್ಚಾಗಿದೆ. ಖಚಿತವಾ?",
+      "ಈ ವಾರ ₹{left} ಉಳಿದಿದೆ. ಯೋಜಿಸಿದ್ದನ್ನು ಮಾತ್ರ ಪಾವತಿಸಿ.",
+      "ಒಂದು ಕ್ಷಣ: ಭಾನುವಾರದವರೆಗೆ ₹{left} ಮಾತ್ರ ಉಳಿದಿದೆ.",
+      "ಈ ವಾರ ₹{spent} ಹೋಗಿದೆ. ಇದು ಬೇಕಾ?"
     ]
   }
 }
