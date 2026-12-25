@@ -86,3 +86,12 @@ def test_delete_my_data(client):
     h = token(client)
     assert client.delete("/api/me", headers=h).json()["deleted"]
     assert client.get("/api/dashboard", headers=h).json()["count"] == 0
+
+
+def test_upi_app_gets_a_budget_line_without_sarvam(client):
+    h = token(client)
+    n = client.post("/api/nudge/preview", headers=h, json={"app": "gpay", "hour": 0}).json()
+    assert n["moment"] == "budget" and n["source"] == "backup" and n["scope"] == "all spending"
+    assert "{" not in n["line"] and n["spent_week"].startswith("₹")
+    assert client.post("/api/nudge/event", headers=h, json={"line": n["line"], "moment": "budget", "app": "gpay",
+                                                          "action": "not_today"}).json()["saved"] == 0

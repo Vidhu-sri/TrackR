@@ -308,7 +308,7 @@ def nudge_pack(dev: str = Depends(device)):
 
 
 class NudgePreview(BaseModel):
-    app: str = Field(default="zomato", pattern="^(zomato|swiggy|blinkit)$")
+    app: str = Field(default="zomato", pattern="^(zomato|swiggy|blinkit|gpay)$")
     hour: int | None = Field(default=None, ge=0, le=23)
 
 
@@ -318,6 +318,8 @@ def nudge_preview(body: NudgePreview, dev: str = Depends(device)):
     t = now()
     kind = "grocery" if body.app == "blinkit" else "food"
     hour = t.hour if body.hour is None else body.hour
+    if body.app == "gpay":
+        return budget_preview(dev, t)
     with db.tx() as con:
         d = con.execute("SELECT lang FROM devices WHERE device=?", (dev,)).fetchone()
         f = stats.nudge_facts(con, dev, t)
@@ -333,6 +335,27 @@ def nudge_preview(body: NudgePreview, dev: str = Depends(device)):
     return {**n, "spent_week": f"₹{rupees(f['spent_week'])}",
             "left_till_sunday": f"₹{rupees(f['left_till_sunday'])}" if f["left_till_sunday"] is not None else None,
             "scope": f["scope"]}
+
+
+def budget_preview(dev, t):
+    """UPI apps (Google Pay): a plain, handwritten budget line against the whole monthly target, as on the phone."""
+    with db.tx() as con:
+        d = con.execute("SELECT lang FROM devices WHERE device=?", (dev,)).fetchone()
+        f = stats.nudge_facts(con, dev, t)
+        recent = nudges.recent_lines(con, dev, t)
+    vals = {"left": rupees(f["pay_left_till_sunday"]) if f["pay_left_till_sunday"] is not None else None,
+            "spent": rupees(f["pay_spent_week"]) if f["pay_spent_week"] else None}
+    lines = []
+    for tpl in nudges.BACKUP.get(d["lang"], nudges.BACKUP["en"])["budget"]:
+        keys = re.findall(r"\{(\w+)\}", tpl)
+        if all(vals.get(k) for k in keys):
+            lines.append(tpl.format(**{k: vals[k] for k in keys}))
+    fresh = [s for s in lines if nudges.norm_line(s) not in recent] or lines
+    return {"moment": "budget", "line": fresh[0] if fresh else "Quick pause before you pay. Is this one needed?",
+            "strength": "strong" if f["pay_near_limit"] else "gentle", "source": "backup",
+            "spent_week": f"₹{rupees(f['pay_spent_week'])}",
+            "left_till_sunday": f"₹{rupees(f['pay_left_till_sunday'])}" if f["pay_left_till_sunday"] is not None else None,
+            "scope": "all spending"}
 
 
 class NudgeEvent(BaseModel):

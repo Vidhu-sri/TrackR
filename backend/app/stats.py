@@ -181,6 +181,10 @@ def nudge_facts(con, device, now) -> dict:
     last_bill = con.execute("SELECT merchant, grand_total FROM bills WHERE device=? AND status='ready' "
                             "ORDER BY created_ms DESC LIMIT 1", (device,)).fetchone()
     near = bool(tgt) and ((st["pct"] or 0) >= 80 or (st["left_till_sunday"] or 0) < 2 * max(avg_food, 1))
+    # UPI apps get a budget line against the whole monthly target, not the food one.
+    all_m, _ = total(con, device, ms, me)
+    all_w, _ = total(con, device, ws, nms)
+    st_all = money.target_status(dev["monthly_target"], all_m, now)
     return {
         "scope": scope,
         "spent_week": spent_w,
@@ -197,4 +201,7 @@ def nudge_facts(con, device, now) -> dict:
         "last_grocery": groceries[0]["amount"] if groceries else None,
         "last_bill": ({"merchant": last_bill["merchant"], "total": last_bill["grand_total"]} if last_bill else None),
         "near_limit": near,
+        "pay_spent_week": all_w,
+        "pay_left_till_sunday": st_all["left_till_sunday"],
+        "pay_near_limit": bool(st_all["target"]) and (st_all["pct"] or 0) >= 80,
     }

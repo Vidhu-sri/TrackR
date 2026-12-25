@@ -150,7 +150,7 @@ async function viewHome() {
       <div class="chips" style="margin-top:10px">
         <button class="chip" data-app="zomato">Zomato</button><button class="chip" data-app="swiggy">Swiggy</button>
         <button class="chip" data-app="blinkit">Blinkit</button><button class="chip" data-app="zomato" data-hour="0">Zomato at 12:40 am</button>
-        ${d.on_phone ? `<button class="chip" data-app="gpay">Google Pay</button>` : ""}
+        <button class="chip" data-app="gpay">Google Pay</button>
       </div>
     </section>
     <section class="card">

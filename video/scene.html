@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TrackR film</title>
+<!-- One frame per call: window.render(t) draws time t (seconds). render.mjs screenshots every frame. -->
+<style>
+  :root { --ink: #F3F1EA; --muted: #A9B6AF; --green: #2FA37A; --green-d: #1E6B52; --amber: #F2B544; --bg: #07110D; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); }
+  body { font-family: "Segoe UI Variable Display", "Segoe UI", "Nirmala UI", system-ui, sans-serif; color: var(--ink);
+         -webkit-font-smoothing: antialiased; }
+  #bg { position: absolute; inset: 0; background: radial-gradient(1200px 800px at 50% 55%, #0F241B 0%, #07110D 60%, #040907 100%); }
+  .blob { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .55; }
+  #b1 { width: 760px; height: 760px; background: radial-gradient(circle, rgba(47,163,122,.55), rgba(47,163,122,0) 70%); }
+  #b2 { width: 620px; height: 620px; background: radial-gradient(circle, rgba(242,181,68,.28), rgba(242,181,68,0) 70%); }
+  #grid { position: absolute; inset: -200px; opacity: .07;
+          background-image: linear-gradient(rgba(255,255,255,.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.6) 1px, transparent 1px);
+          background-size: 80px 80px; transform: perspective(900px) rotateX(62deg) translateY(380px); transform-origin: 50% 100%;
+          -webkit-mask-image: radial-gradient(ellipse at 50% 40%, #000 20%, transparent 70%); }
+  #vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.55) 100%); pointer-events: none; }
+  #fade { position: absolute; inset: 0; background: #000; pointer-events: none; }
+
+  /* ---------- the phone ---------- */
+  #stage { position: absolute; inset: 0; perspective: 2300px; perspective-origin: 50% 46%; }
+  #shadow { position: absolute; left: 50%; top: 50%; width: 520px; height: 90px; margin: -45px 0 0 -260px; border-radius: 50%;
+            background: radial-gradient(ellipse, rgba(0,0,0,.75), rgba(0,0,0,0) 70%); filter: blur(14px); }
+  #phone { position: absolute; left: 50%; top: 50%; width: 416px; height: 870px; margin: -435px 0 0 -208px; transform-style: preserve-3d; }
+  .layer { position: absolute; inset: 0; border-radius: 64px; }
+  .front { position: absolute; inset: 0; border-radius: 64px; background: #050606; transform: translateZ(16px);
+           box-shadow: inset 0 0 0 2px #2b302e, inset 0 0 0 5px #0a0b0b; }
+  .btn { position: absolute; width: 7px; border-radius: 3px; background: linear-gradient(90deg, #5d6662, #8d9792 50%, #4a524f); }
+  .screen { position: absolute; left: 13px; top: 13px; width: 390px; height: 844px; border-radius: 52px; overflow: hidden; background: #F6F4EE; }
+  .status { position: absolute; left: 0; right: 0; top: 0; height: 47px; display: flex; align-items: center; justify-content: space-between;
+            padding: 6px 30px 0 40px; font: 600 16px "Segoe UI", sans-serif; color: #15201C; z-index: 5; background: #F6F4EE; }
+  .status.dark { background: transparent; color: #fff; }
+  .island { position: absolute; top: 11px; left: 50%; width: 118px; height: 34px; margin-left: -59px; border-radius: 20px; background: #000; z-index: 6; }
+  .icons { display: flex; gap: 6px; align-items: center; }
+  .bars { display: flex; gap: 2px; align-items: flex-end; height: 12px; }
+  .bars i { width: 3px; background: currentColor; border-radius: 1px; }
+  .batt { width: 25px; height: 12px; border: 1.6px solid currentColor; border-radius: 4px; padding: 1.5px; position: relative; opacity: .95; }
+  .batt i { display: block; height: 100%; width: 78%; background: currentColor; border-radius: 1.5px; }
+  .content { position: absolute; left: 0; top: 47px; width: 390px; height: 797px; overflow: hidden; }
+  .shot { position: absolute; left: 0; top: 0; width: 390px; will-change: transform, opacity; }
+  .glare { position: absolute; inset: 0; border-radius: 52px; pointer-events: none; z-index: 9;
+           background: linear-gradient(115deg, rgba(255,255,255,0) 35%, rgba(255,255,255,.16) 47%, rgba(255,255,255,0) 58%);
+           background-size: 320% 100%; mix-blend-mode: screen; }
+  .tap { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; z-index: 8;
+         border: 3px solid rgba(30,107,82,.9); background: rgba(30,107,82,.18); opacity: 0; }
+
+  /* generic food app for the hook: no real brand */
+  .food { position: absolute; inset: 0; background: #fff; font-family: "Segoe UI", sans-serif; color: #1b1b1b; }
+  .food .hd { padding: 14px 18px 6px; }
+  .food .loc { font: 700 18px "Segoe UI"; } .food .loc small { display: block; font: 400 13px "Segoe UI"; color: #777; }
+  .food .search { margin: 10px 18px; height: 46px; border-radius: 12px; border: 1px solid #e3e3e3; display: flex; align-items: center;
+                  padding: 0 14px; color: #999; font-size: 15px; box-shadow: 0 2px 8px rgba(0,0,0,.05); }
+  .food .cats { display: flex; gap: 14px; padding: 8px 18px 4px; }
+  .food .cat { text-align: center; font-size: 12px; color: #444; }
+  .food .cat b { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%; background: #f5efe6; font-size: 32px; margin-bottom: 6px; }
+  .food .card { margin: 14px 18px 0; border-radius: 18px; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,.08); }
+  .food .pic { height: 150px; display: grid; place-items: center; font-size: 74px; }
+  .food .meta { padding: 10px 14px 12px; } .food .meta b { font-size: 17px; } .food .meta span { display: block; font-size: 13px; color: #777; margin-top: 2px; }
+  .scrim { position: absolute; inset: 0; background: rgba(10,16,13,.55); opacity: 0; }
+  .ncard { position: absolute; left: 12px; right: 12px; bottom: 26px; background: #fff; border-radius: 22px; padding: 18px 22px 18px;
+           box-shadow: 0 18px 40px rgba(0,0,0,.35); font-family: "Segoe UI", sans-serif; color: #15201C; }
+  .ncard .stripe { width: 48px; height: 6px; border-radius: 3px; background: #C77700; }
+  .ncard .app { margin-top: 10px; font: 700 12px "Segoe UI"; letter-spacing: .06em; color: #4A5651; }
+  .ncard .line { margin: 8px 0 12px; font: 700 23px/1.2 "Segoe UI"; }
+  .ncard .stats { display: flex; gap: 10px; } .ncard .st { flex: 1; background: #F6F4EE; border-radius: 12px; padding: 10px 12px; }
+  .ncard .st small { display: block; font-size: 12px; color: #4A5651; } .ncard .st b { font-size: 20px; }
+  .ncard .btns { display: flex; gap: 10px; margin-top: 14px; }
+  .ncard .btns div { flex: 1; height: 52px; border-radius: 12px; display: grid; place-items: center; font: 700 16px "Segoe UI"; border: 1px solid #DAD6CC; }
+  .ncard .btns .go { background: #1E6B52; color: #fff; border-color: #1E6B52; }
+
+  /* 3D callouts that float off the phone */
+  .pop { position: absolute; padding: 14px 18px; border-radius: 16px; background: rgba(12,26,20,.88); border: 1px solid rgba(255,255,255,.12);
+         box-shadow: 0 20px 50px rgba(0,0,0,.45); white-space: nowrap; backdrop-filter: blur(6px); opacity: 0; }
+  .pop small { display: block; font: 600 13px "Segoe UI"; color: var(--muted); letter-spacing: .04em; text-transform: uppercase; }
+  .pop b { display: block; font: 800 30px "Segoe UI Variable Display", "Segoe UI"; color: #fff; margin-top: 2px; }
+  .pop.green b { color: #5BD3A4; } .pop.amber b { color: var(--amber); }
+
+  /* ---------- type ---------- */
+  .cap { position: absolute; width: 700px; opacity: 1; }
+  .kicker { font: 700 18px "Segoe UI"; letter-spacing: .22em; color: var(--green); text-transform: uppercase; margin-bottom: 18px; }
+  .cap h2 { font: 800 66px/1.06 "Segoe UI Variable Display", "Segoe UI"; letter-spacing: -.02em; }
+  .cap p { margin-top: 24px; font: 400 26px/1.45 "Segoe UI Variable Text", "Segoe UI"; color: var(--muted); max-width: 620px; }
+  .w { display: inline-block; white-space: pre; will-change: transform, opacity, filter; }
+  .hl { color: var(--amber); } .hg { color: #5BD3A4; }
+  .tags { display: flex; gap: 12px; margin-top: 26px; flex-wrap: wrap; }
+  .tag { padding: 9px 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); font: 600 19px "Segoe UI", "Nirmala UI"; color: var(--ink); background: rgba(255,255,255,.04); }
+  .center { position: absolute; left: 0; right: 0; text-align: center; }
+  .hook { font: 800 92px/1.08 "Segoe UI Variable Display", "Segoe UI"; letter-spacing: -.03em; }
+  .brand { font: 800 150px "Segoe UI Variable Display", "Segoe UI"; letter-spacing: -.04em; }
+  .brand span { color: #5BD3A4; }
+  .sub { font: 400 34px "Segoe UI Variable Text", "Segoe UI"; color: var(--muted); margin-top: 8px; }
+  #chapters { position: absolute; left: 160px; right: 160px; bottom: 54px; display: flex; gap: 10px; opacity: 0; }
+  #chapters i { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.14); overflow: hidden; position: relative; }
+  #chapters i b { position: absolute; inset: 0; background: var(--green); transform-origin: 0 50%; }
+  .pausei { display: inline-flex; gap: 14px; vertical-align: middle; margin-left: 18px; }
+  .pausei i { width: 22px; height: 78px; border-radius: 6px; background: #5BD3A4; display: block; }
+</style>
+</head>
+<body>
+<div id="bg"><div class="blob" id="b1"></div><div class="blob" id="b2"></div></div>
+<div id="grid"></div>
+
+<div id="stage">
+  <div id="shadow"></div>
+  <div id="phone"></div>
+</div>
+<div id="texts"></div>
+<div id="chapters"></div>
+<div id="vignette"></div>
+<div id="fade"></div>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+const ease = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const eout = (x) => 1 - Math.pow(1 - x, 3);
+const back = (x) => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const lerp = (a, b, x) => a + (b - a) * x;
+const TOTAL = 80;
+window.TOTAL = TOTAL;
+
+/* ---------- build the phone: layered body for real thickness, then the glass ---------- */
+const phone = $("#phone");
+const DEPTH = 32, N = 16;
+for (let i = 0; i < N; i++) {
+  const z = -DEPTH / 2 + (DEPTH * i) / (N - 1) - 1;
+  const k = Math.abs(i - N / 2) / (N / 2);                     // metal band: bright in the middle, darker at the rims
+  const l = Math.round(lerp(150, 52, k));
+  const d = document.createElement("div");
+  d.className = "layer";
+  d.style.transform = `translateZ(${z}px)`;
+  d.style.background = `linear-gradient(160deg, rgb(${l + 18},${l + 24},${l + 21}), rgb(${l - 30},${l - 26},${l - 28}) 55%, rgb(${l + 6},${l + 10},${l + 8}))`;
+  phone.appendChild(d);
+}
+for (const [top, h, side] of [[190, 96, "r"], [150, 46, "l"], [222, 72, "l"], [308, 72, "l"]]) {
+  const b = document.createElement("div");
+  b.className = "btn";
+  Object.assign(b.style, { top: top + "px", height: h + "px", [side === "r" ? "right" : "left"]: "-4px", transform: "translateZ(0px)" });
+  phone.appendChild(b);
+}
+const front = document.createElement("div");
+front.className = "front";
+front.innerHTML = `
+  <div class="screen" id="screen">
+    <div class="status" id="status"><span id="clock">9:41</span>
+      <span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:9px"></i><i style="height:12px"></i></span>
+      <svg width="17" height="12" viewBox="0 0 17 12"><path d="M8.5 11.5l2.6-3.1a4 4 0 00-5.2 0zM3.4 5.4l1.5 1.8a5.6 5.6 0 017.2 0l1.5-1.8a8 8 0 00-10.2 0zM.6 2.6l1.5 1.8a9.9 9.9 0 0112.8 0l1.5-1.8A12.3 12.3 0 00.6 2.6z" fill="currentColor"/></svg>
+      <span class="batt"><i></i></span></span></div>
+    <div class="island"></div>
+    <div class="content" id="content"></div>
+    <div class="glare" id="glare"></div>
+  </div>`;
+phone.appendChild(front);
+const content = $("#content");
+
+/* ---------- what the screen shows, and when ---------- */
+// [start, end, source, scroll from px, scroll to px]   (sources are 390 css px wide)
+const SCREENS = [
+  [3.9, 8.6, "food", 0, 0],
+  [8.6, 11.6, "screens/01-landing.png", 0, 0],
+  [11.6, 19.0, "screens/02-home-full.png", 0, 760],
+  [19.0, 24.6, "screens/03-review.png", 0, 0],
+  [24.6, 28.2, "screens/04-nudge.png", 0, 0],
+  [28.2, 31.6, "screens/06-nudge-gpay.png", 0, 0],
+  [31.6, 34.6, "screens/05-nudge-late.png", 0, 0],
+  [34.6, 36.6, "screens/08-bills.png", 0, 0],
+  [36.6, 38.8, "screens/09-bill-reading.png", 0, 0],
+  [38.8, 42.6, "screens/10-bill.png", 0, 0],
+  [42.6, 45.4, "screens/11-split.png", 0, 0],
+  [45.4, 50.0, "screens/12-split-result.png", 0, 0],
+  [50.0, 55.8, "screens/13-chat.png", 0, 0],
+  [55.8, 60.2, "screens/07-buy.png", 0, 0],
+  [60.2, 63.6, "screens/14-map.png", 0, 0],
+  [63.6, 67.0, "screens/15-pie.png", 0, 0],
+  [67.0, 72.6, "screens/16-settings.png", 0, 0],
+  [72.6, 80.5, "screens/02-home.png", 0, 0],
+];
+const layers = SCREENS.map(([a, b, src]) => {
+  let el;
+  if (src === "food") {
+    el = document.createElement("div");
+    el.className = "shot food";
+    el.style.height = "797px";
+    el.innerHTML = `
+      <div class="hd"><div class="loc">Home ▾<small>12th Main, HSR Layout</small></div></div>
+      <div class="search">🔍&nbsp; Search for biryani, pizza…</div>
+      <div class="cats"><div class="cat"><b>🍛</b>Biryani</div><div class="cat"><b>🍕</b>Pizza</div><div class="cat"><b>🍔</b>Burgers</div><div class="cat"><b>🍜</b>Noodles</div></div>
+      <div class="card"><div class="pic" style="background:linear-gradient(135deg,#ffd9a8,#ff9f6b)">🍛</div>
+        <div class="meta"><b>Midnight Biryani House</b><span>★ 4.3 · 25–30 min · ₹400 for one</span></div></div>
+      <div class="card"><div class="pic" style="background:linear-gradient(135deg,#ffe9b0,#ffc65c)">🍕</div>
+        <div class="meta"><b>Slice Street</b><span>★ 4.1 · 30 min</span></div></div>
+      <div class="scrim" id="scrim"></div>
+      <div class="ncard" id="ncard"><div class="stripe"></div><div class="app">OPENING A FOOD APP</div>
+        <div class="line">Average order is ₹427, but your wallet is yawning.</div>
+        <div class="stats"><div class="st"><small>Spent this week</small><b>₹574</b></div><div class="st"><small>Left till Sunday</small><b>₹584</b></div></div>
+        <div class="btns"><div>Continue</div><div class="go">Not today</div></div></div>`;
+  } else {
+    el = document.createElement("img");
+    el.className = "shot";
+    el.src = src;
+  }
+  content.appendChild(el);
+  return el;
+});
+const tap = document.createElement("div");
+tap.className = "tap";
+$("#screen").appendChild(tap);
+// taps: [time, x, y] in screen px (status bar included)
+const TAPS = [[7.2, 300, 760], [12.0, 196, 240], [36.0, 196, 336], [44.6, 196, 822], [60.0, 280, 138]];
+
+/* ---------- where the phone is: keyframes, eased between ---------- */
+// t, x, y, scale, rotY, rotX, rotZ
+const KEYS = [
+  [0, -330, 1200, .9, 50, 26, 8],
+  [3.6, -330, 1200, .9, 50, 26, 8],
+  [5.0, -330, -10, .96, 18, 6, 2],
+  [7.8, -330, -20, .98, 8, 3, 0],
+  [8.8, 470, -20, .9, -22, 4, 2],
+  [11.2, 470, -20, .9, -18, 4, 1],
+  [12.4, 420, -20, .94, -16, 3, 0],
+  [18.4, 420, -30, .94, -10, 2, 0],
+  [19.6, -420, -20, .94, 16, 3, 0],
+  [24.2, -420, -30, .94, 10, 2, 0],
+  [25.4, 0, -20, .98, -6, 3, 0],
+  [34.0, 0, -30, .98, 6, 2, 0],
+  [35.2, 420, -20, .94, -16, 3, 0],
+  [42.0, 420, -30, .94, -9, 2, 0],
+  [43.2, -420, -20, .94, 16, 3, 0],
+  [49.4, -420, -30, .94, 9, 2, 0],
+  [50.6, 420, -20, .94, -16, 3, 0],
+  [55.2, 420, -30, .94, -9, 2, 0],
+  [56.4, -420, -20, .94, 16, 3, 0],
+  [59.6, -420, -30, .94, 10, 2, 0],
+  [60.8, 420, -20, .94, -16, 3, 0],
+  [66.4, 420, -30, .94, -9, 2, 0],
+  [67.6, -420, -20, .94, 16, 3, 0],
+  [72.0, -420, -30, .94, 10, 2, 0],
+  [73.8, 430, -20, .9, -26, 6, 0],
+  [80, 430, -30, .9, -6, 4, 0],
+];
+function phoneAt(t) {
+  let i = 0;
+  while (i < KEYS.length - 2 && t > KEYS[i + 1][0]) i++;
+  const a = KEYS[i], b = KEYS[i + 1];
+  const x = ease(seg(t, a[0], b[0]));
+  return a.map((v, k) => (k === 0 ? t : lerp(v, b[k], x)));
+}
+
+/* ---------- 3D callouts attached to the phone ---------- */
+// [in, out, x, y, z, label, value, style]
+const POPS = [
+  [13.2, 18.6, -250, 120, 120, "Spent this month", "₹38,484", ""],
+  [14.0, 18.6, 300, 300, 150, "Safe to spend", "₹1,217 / day", "green"],
+  [14.8, 18.6, -230, 560, 110, "Month-end forecast", "₹720 over", "amber"],
+  [20.4, 24.2, 290, 170, 140, "Prism · Groceries", "0.96 sure", "green"],
+  [21.2, 24.2, -260, 430, 120, "Not sure?", "Asks once", ""],
+  [21.9, 24.2, 280, 640, 110, "Next time", "Remembers", "green"],
+  [39.6, 42.2, -240, 90, 130, "Parts add up", "₹2,845.00 ✓", "green"],
+  [40.4, 42.2, 270, 470, 120, "Read by", "Document AI", ""],
+  [46.2, 49.6, 290, 130, 140, "Me", "₹801.05", ""],
+  [46.8, 49.6, -270, 330, 130, "Friend 1 · drinks", "₹1,692.52", "amber"],
+  [47.4, 49.6, 280, 540, 120, "Friend 2 · veg", "₹351.43", "green"],
+  [61.4, 66.2, -250, 160, 140, "Places", "6 pins", ""],
+  [62.2, 66.2, 270, 520, 120, "Map + online + no place", "= total", "green"],
+  [68.6, 72.0, 270, 200, 140, "Server", "None", "green"],
+  [69.4, 72.0, -250, 520, 120, "Your key", "Encrypted", ""],
+];
+const popEls = POPS.map((p) => {
+  const d = document.createElement("div");
+  d.className = "pop " + p[7];
+  d.innerHTML = `<small>${p[5]}</small><b>${p[6]}</b>`;
+  phone.appendChild(d);
+  return d;
+});
+
+/* ---------- captions ---------- */
+function words(text) {
+  return text.split(/(\s+)/).map((w) => (w.trim() ? `<span class="w">${w}</span>` : w)).join("");
+}
+// [in, out, side, kicker, headline html, body]
+const CAPS = [
+  [8.9, 11.4, "left", "Meet", "Track<span class='hg'>R</span>", "A money coach that speaks up before you spend."],
+  [11.9, 18.6, "left", "01 · Automatic", "Every UPI payment, logged for you.", "Read from your bank SMS on the phone. Only amount, merchant and time are kept. Never your SMS text."],
+  [19.8, 24.4, "right", "02 · Smart labels", "Sarvam Prism sorts every rupee.", "Unsure about a payment? It asks you once, then remembers the merchant."],
+  [25.0, 34.2, "side", "03 · The nudge", "Witty. Specific. <span class='hl'>True.</span>", "Sarvam 105B writes the line, Prism picks the best, and code checks every number before you see it."],
+  [35.4, 42.4, "left", "04 · Bills", "Snap any bill. Every line, read.", "Sarvam Document AI pulls out items, taxes and tip, and TrackR checks that they add up."],
+  [43.4, 49.8, "right", "05 · Fair split", "Veg pays for veg. Drinkers pay for drinks.", "Tax, fees and tip follow what each person had. Exact to the paisa, ready for WhatsApp."],
+  [50.8, 55.6, "left", "06 · Ask", "Ask in your language.", "English, हिन्दी or ಕನ್ನಡ. Every answer comes from your own numbers."],
+  [56.6, 60.0, "right", "07 · Should I buy this?", "A second opinion before checkout.", "Buy, wait or skip, weighed against what's left this month."],
+  [61.0, 66.8, "left", "08 · Spend map", "See where your money really goes.", "Places on a map, a pie you can tap, and totals that always agree."],
+  [67.8, 72.4, "right", "09 · Private by design", "No server. Your phone. Your key.", "Your data never leaves the device. Your Sarvam key is locked by Android Keystore."],
+];
+const texts = $("#texts");
+const capEls = CAPS.map(([a, b, side, kicker, head, body]) => {
+  const d = document.createElement("div");
+  d.className = "cap";
+  if (side === "left") Object.assign(d.style, { left: "170px", top: "300px" });
+  else if (side === "right") Object.assign(d.style, { left: "1080px", top: "300px" });
+  else Object.assign(d.style, { left: "150px", top: "280px", width: "560px" });
+  const extra = kicker.startsWith("03") ? `<div class="tags"><span class="tag">English</span><span class="tag">Hinglish</span><span class="tag">ಕನ್ನಡ</span></div>` : "";
+  const extraBrand = kicker === "Meet" ? `<div class="tags"><span class="tag">Sarvam 105B</span><span class="tag">Sarvam Prism</span><span class="tag">Document AI</span></div>` : "";
+  d.innerHTML = `<div class="kicker">${kicker}</div><h2 ${kicker === "Meet" ? 'style="font-size:120px"' : ""}>${head.includes("<span") ? head : words(head)}</h2><p>${words(body)}</p>${extra}${extraBrand}`;
+  texts.appendChild(d);
+  return d;
+});
+// nudge scene: a second caption on the right naming each app as it shows
+const NUDGE_NOTES = [[25.6, 28.2, "On a food app", "a witty line from your own numbers"], [28.4, 31.6, "On a UPI app", "a calm budget check"], [31.8, 34.2, "Late at night", "a nudge that knows the hour"]];
+const noteEls = NUDGE_NOTES.map(([a, b, h, p]) => {
+  const d = document.createElement("div");
+  d.className = "cap";
+  Object.assign(d.style, { left: "1290px", top: "420px", width: "520px" });
+  d.innerHTML = `<div class="kicker" style="color:var(--amber)">${h}</div><p style="margin-top:0;font-size:34px;color:var(--ink)">${words(p)}</p>`;
+  texts.appendChild(d);
+  return d;
+});
+
+// hook + outro type
+const hook1 = document.createElement("div");
+hook1.className = "center hook"; hook1.style.top = "380px";
+hook1.innerHTML = `${words("Every app on your phone")}<br>${words("is built to make you")} <span class="w hl">spend.</span>`;
+const hook2 = document.createElement("div");
+hook2.className = "center hook"; hook2.style.top = "420px";
+hook2.innerHTML = `${words("TrackR is built to make you")} <span class="w hg">pause.</span><span class="pausei w"><i></i><i></i></span>`;
+const hook3 = document.createElement("div");
+hook3.className = "cap"; Object.assign(hook3.style, { left: "1110px", top: "350px", width: "640px" });
+hook3.innerHTML = `<div class="kicker" style="color:var(--amber)">11:47 pm · opening a food app</div><h2>${words("It speaks up")}<br>${words("before you spend.")}</h2>`;
+const outro = document.createElement("div");
+outro.className = "cap"; Object.assign(outro.style, { left: "170px", top: "330px", width: "760px" });
+outro.innerHTML = `<div class="brand">${words("Track")}<span class="w">R</span></div><div class="sub" style="font-size:44px;color:var(--ink)">${words("Pause before you pay.")}</div>
+  <div class="sub" style="font-size:26px;margin-top:18px">${words("Payments from SMS · witty nudges · bills read · fair splits · chat · spend map")}</div>`;
+const outro2 = document.createElement("div");
+outro2.className = "cap"; Object.assign(outro2.style, { left: "170px", top: "690px", width: "900px" });
+outro2.innerHTML = `<div class="tags"><span class="tag">Built with Sarvam AI</span><span class="tag">Save More Money · Sarvam Year-End Hackathon</span></div>`;
+for (const e of [hook1, hook2, hook3, outro, outro2]) texts.appendChild(e);
+
+const chapters = $("#chapters");
+const CH = CAPS.slice(1).map((c) => [c[0], c[1]]);
+CH.forEach(() => { const i = document.createElement("i"); i.innerHTML = "<b></b>"; chapters.appendChild(i); });
+
+/* ---------- per-frame animation ---------- */
+function revealWords(root, t, t0, stagger = 0.05, dur = 0.5, rise = 26) {
+  root.querySelectorAll(".w").forEach((w, k) => {
+    const x = eout(seg(t, t0 + k * stagger, t0 + k * stagger + dur));
+    w.style.opacity = x;
+    w.style.transform = `translateY(${(1 - x) * rise}px)`;
+    w.style.filter = x < 1 ? `blur(${(1 - x) * 8}px)` : "none";
+  });
+}
+function block(el, t, a, b, fadeOut = 0.45) {
+  const out = seg(t, b - fadeOut, b);
+  const vis = t >= a - 0.01 && t <= b;
+  el.style.display = vis ? "" : "none";
+  if (!vis) return false;
+  el.style.opacity = 1 - out;
+  el.style.transform = `translateY(${-out * 18}px)`;
+  return true;
+}
+
+window.render = (t) => {
+  // background drift
+  $("#b1").style.transform = `translate(${560 + Math.sin(t * .23) * 160}px, ${150 + Math.cos(t * .19) * 90}px)`;
+  $("#b2").style.transform = `translate(${1080 + Math.cos(t * .17) * 200}px, ${420 + Math.sin(t * .21) * 120}px)`;
+  $("#grid").style.backgroundPosition = `0 ${(t * 24) % 80}px`;
+  $("#fade").style.opacity = Math.max(1 - seg(t, 0, .6), seg(t, TOTAL - 1.2, TOTAL));
+
+  // phone pose with a gentle float
+  const [, x, y, s, ry, rx, rz] = phoneAt(t);
+  const fy = Math.sin(t * 1.3) * 7, fr = Math.sin(t * .9) * 1.6;
+  phone.style.transform = `translate3d(${x}px, ${y + fy}px, 0) scale(${s}) rotateX(${rx}deg) rotateY(${ry + fr}deg) rotateZ(${rz}deg)`;
+  const sh = $("#shadow");
+  sh.style.transform = `translate(${x}px, ${430 * s + 40}px) scale(${s * (1 - fy / 200)}, ${s})`;
+  sh.style.opacity = clamp(1 - Math.abs(y) / 700, 0, 1) * .9;
+  $("#glare").style.backgroundPosition = `${50 + (ry + fr) * 2.4}% 0`;
+
+  // screen layers: crossfade + slide, with optional scroll
+  let dark = false;
+  SCREENS.forEach(([a, b, src, s0, s1], i) => {
+    const el = layers[i];
+    const fin = seg(t, a, a + .35), fout = seg(t, b, b + .35);
+    const on = t >= a && t < b + .35;
+    el.style.display = on ? "" : "none";
+    if (!on) return;
+    const sc = lerp(s0, s1, ease(seg(t, a + .6, b - .3)));
+    el.style.opacity = i === 0 ? 1 : eout(fin);
+    el.style.transform = `translate3d(0, ${-sc + (1 - eout(fin)) * 40}px, 0) scale(${1 - fout * .04})`;
+    if (src === "food" && t < b) dark = false;
+  });
+  $("#status").className = "status" + (dark ? " dark" : "");
+  $("#clock").textContent = t < 8.6 ? "11:47" : "9:41";
+
+  // hook nudge card inside the food app
+  const nIn = back(seg(t, 5.5, 6.2));
+  $("#ncard").style.transform = `translateY(${(1 - nIn) * 420}px)`;
+  $("#scrim").style.opacity = seg(t, 5.4, 5.9);
+
+  // taps
+  tap.style.opacity = 0;
+  for (const [tt, tx, ty] of TAPS) {
+    const k = seg(t, tt - .15, tt + .55);
+    if (k > 0 && k < 1) {
+      tap.style.left = tx + "px"; tap.style.top = ty + "px";
+      tap.style.opacity = Math.sin(k * Math.PI);
+      tap.style.transform = `scale(${.6 + k * .9})`;
+    }
+  }
+
+  // callouts pop out of the phone in 3D
+  POPS.forEach((p, i) => {
+    const el = popEls[i];
+    const k = back(seg(t, p[0], p[0] + .55)), o = seg(t, p[1] - .4, p[1]);
+    const vis = t >= p[0] && t <= p[1];
+    el.style.display = vis ? "" : "none";
+    if (!vis) return;
+    el.style.opacity = clamp(seg(t, p[0], p[0] + .3) - o, 0, 1);
+    el.style.left = p[2] + 208 + "px"; el.style.top = p[3] + "px";
+    el.style.transform = `translate(-50%, 0) translateZ(${p[4] * k}px) scale(${.7 + .3 * k})`;
+  });
+
+  // hook text
+  if (block(hook1, t, .4, 2.9)) revealWords(hook1, t, .45, .07, .45);
+  if (block(hook2, t, 2.9, 4.4)) {
+    revealWords(hook2, t, 2.95, .06, .4);
+    const p = hook2.querySelector(".pausei");
+    p.style.transform = `translateY(${(1 - eout(seg(t, 3.5, 3.9))) * 26}px) scale(${1 + Math.sin(seg(t, 3.9, 4.3) * Math.PI) * .12})`;
+  }
+  if (block(hook3, t, 6.0, 8.6)) revealWords(hook3, t, 6.0, .06, .5);
+
+  // feature captions
+  CAPS.forEach((c, i) => {
+    if (block(capEls[i], t, c[0], c[1])) {
+      revealWords(capEls[i], t, c[0] + .25, .035, .5);
+      const k = eout(seg(t, c[0], c[0] + .5));
+      capEls[i].querySelector(".kicker").style.opacity = k;
+      capEls[i].querySelector("h2").style.opacity = c[3] === "Meet" ? k : 1;
+      capEls[i].querySelectorAll(".tag").forEach((g, j) => {
+        const q = back(seg(t, c[0] + .9 + j * .12, c[0] + 1.4 + j * .12));
+        g.style.opacity = clamp(q, 0, 1); g.style.transform = `translateY(${(1 - q) * 20}px)`;
+      });
+    }
+  });
+  NUDGE_NOTES.forEach((n, i) => { if (block(noteEls[i], t, n[0], n[1], .3)) revealWords(noteEls[i], t, n[0] + .1, .05, .4); });
+
+  // outro
+  if (block(outro, t, 73.4, TOTAL + 1, .01)) revealWords(outro, t, 73.5, .09, .7, 40);
+  if (block(outro2, t, 75.2, TOTAL + 1, .01)) {
+    outro2.querySelectorAll(".tag").forEach((g, j) => { const q = eout(seg(t, 75.3 + j * .2, 75.9 + j * .2)); g.style.opacity = q; g.style.transform = `translateY(${(1 - q) * 16}px)`; });
+  }
+
+  // chapter progress
+  chapters.style.opacity = seg(t, 11.6, 12.2) * (1 - seg(t, 72.4, 73.0));
+  [...chapters.children].forEach((c, i) => {
+    const [a, b] = CH[i];
+    c.firstChild.style.transform = `scaleX(${seg(t, a, b)})`;
+  });
+};
+
+window.ready = () => Promise.all([...document.images].map((im) => im.complete ? 1 : new Promise((r) => { im.onload = im.onerror = r; })))
+  .then(() => document.fonts.ready).then(() => true);
+window.render(0);
+</script>
+</body>
+</html>
