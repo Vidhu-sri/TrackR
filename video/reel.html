@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TrackR reel</title>
+<!-- 30 s, 1080x1920, 9:16. window.render(t) draws time t. Text stays inside the Reels safe zone
+     (clear of the top ~14% and the bottom UI); every 2-3 s something changes; the last frame loops into the first. -->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: #050B08; }
+  body { font-family: "Segoe UI Variable Display", "Segoe UI", "Nirmala UI", "Segoe UI Emoji", sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
+  #bg { position: absolute; inset: 0; background: radial-gradient(900px 1300px at 50% 52%, #10291F 0%, #06100C 62%, #030705 100%); }
+  .blob { position: absolute; border-radius: 50%; filter: blur(110px); }
+  #b1 { width: 900px; height: 900px; background: radial-gradient(circle, rgba(47,163,122,.5), rgba(47,163,122,0) 70%); }
+  #b2 { width: 700px; height: 700px; background: radial-gradient(circle, rgba(242,181,68,.3), rgba(242,181,68,0) 70%); }
+  #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  #world { position: absolute; inset: 0; }
+  #stage { position: absolute; inset: 0; perspective: 2600px; perspective-origin: 50% 45%; }
+  #shadow { position: absolute; left: 50%; top: 50%; width: 620px; height: 110px; margin: -55px 0 0 -310px; border-radius: 50%;
+            background: radial-gradient(ellipse, rgba(0,0,0,.8), rgba(0,0,0,0) 70%); filter: blur(16px); }
+  #phone { position: absolute; left: 50%; top: 50%; width: 416px; height: 870px; margin: -435px 0 0 -208px; transform-style: preserve-3d; }
+  .layer { position: absolute; inset: 0; border-radius: 64px; }
+  .front { position: absolute; inset: 0; border-radius: 64px; background: #050606; transform: translateZ(16px);
+           box-shadow: inset 0 0 0 2px #2b302e, inset 0 0 0 5px #0a0b0b; }
+  .btn { position: absolute; width: 7px; border-radius: 3px; background: linear-gradient(90deg, #5d6662, #8d9792 50%, #4a524f); }
+  .screen { position: absolute; left: 13px; top: 13px; width: 390px; height: 844px; border-radius: 52px; overflow: hidden; background: #fff; }
+  .status { position: absolute; left: 0; right: 0; top: 0; height: 47px; display: flex; align-items: center; justify-content: space-between;
+            padding: 6px 30px 0 40px; font: 600 16px "Segoe UI", sans-serif; color: #15201C; z-index: 5; }
+  .island { position: absolute; top: 11px; left: 50%; width: 118px; height: 34px; margin-left: -59px; border-radius: 20px; background: #000; z-index: 6; }
+  .icons { display: flex; gap: 6px; align-items: center; }
+  .bars { display: flex; gap: 2px; align-items: flex-end; height: 12px; } .bars i { width: 3px; background: currentColor; border-radius: 1px; }
+  .batt { width: 25px; height: 12px; border: 1.6px solid currentColor; border-radius: 4px; padding: 1.5px; } .batt i { display: block; height: 100%; width: 34%; background: #E5484D; border-radius: 1.5px; }
+  .content { position: absolute; left: 0; top: 47px; width: 390px; height: 797px; overflow: hidden; }
+  .lay { position: absolute; inset: 0; }
+  .shot { position: absolute; left: 0; top: 0; width: 390px; }
+  .glare { position: absolute; inset: 0; border-radius: 52px; pointer-events: none; z-index: 9;
+           background: linear-gradient(115deg, rgba(255,255,255,0) 35%, rgba(255,255,255,.15) 47%, rgba(255,255,255,0) 58%); background-size: 320% 100%; }
+  .tap { position: absolute; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%; z-index: 8; border: 3px solid rgba(255,255,255,.95);
+         background: rgba(255,255,255,.3); box-shadow: 0 0 0 6px rgba(30,107,82,.35); opacity: 0; }
+
+  /* generic apps (no real brand) */
+  .food { background: #fff; color: #1b1b1b; font-family: "Segoe UI", "Segoe UI Emoji", sans-serif; }
+  .food .hd { padding: 14px 18px 6px; font: 700 18px "Segoe UI"; } .food .hd small { display: block; font: 400 13px "Segoe UI"; color: #777; }
+  .food .search { margin: 10px 18px; height: 46px; border-radius: 12px; border: 1px solid #e3e3e3; display: flex; align-items: center; padding: 0 14px; color: #999; font-size: 15px; }
+  .food .cats { display: flex; gap: 14px; padding: 8px 18px 4px; } .food .cat { text-align: center; font-size: 12px; color: #444; }
+  .food .cat b { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%; background: #f5efe6; font-size: 32px; margin-bottom: 6px; }
+  .food .card { margin: 14px 18px 0; border-radius: 18px; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,.08); }
+  .food .pic { height: 160px; display: grid; place-items: center; font-size: 80px; }
+  .food .meta { padding: 10px 14px 12px; } .food .meta b { font-size: 17px; } .food .meta span { display: block; font-size: 13px; color: #777; margin-top: 2px; }
+  .pay { background: #F4F6FA; color: #111; font-family: "Segoe UI", sans-serif; text-align: center; }
+  .pay .who { margin-top: 70px; } .pay .av { width: 84px; height: 84px; border-radius: 50%; margin: 0 auto 12px; background: #3B6FD8; color: #fff; display: grid; place-items: center; font: 700 30px "Segoe UI"; }
+  .pay .nm { font: 700 20px "Segoe UI"; } .pay .id { font-size: 13px; color: #667; margin-top: 4px; }
+  .pay .amt { margin-top: 40px; font: 700 64px "Segoe UI"; } .pay .note { margin: 14px auto 0; width: 200px; padding: 8px; border-radius: 10px; background: #e7ebf3; color: #556; font-size: 14px; }
+  .pay .keys { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(3, 1fr); background: #fff; padding: 10px 20px 20px; }
+  .pay .keys i { font: 500 26px "Segoe UI"; font-style: normal; padding: 14px 0; }
+  .scrim { position: absolute; inset: 0; background: rgba(8,14,11,.6); opacity: 0; }
+  .ncard { position: absolute; left: 12px; right: 12px; bottom: 22px; background: #fff; border-radius: 22px; padding: 18px 22px; color: #15201C;
+           box-shadow: 0 18px 40px rgba(0,0,0,.35); font-family: "Segoe UI", sans-serif; }
+  .ncard .stripe { width: 48px; height: 6px; border-radius: 3px; background: #1E6B52; } .ncard.strong .stripe { background: #C77700; }
+  .ncard .app { margin-top: 10px; font: 700 12px "Segoe UI"; letter-spacing: .06em; color: #4A5651; }
+  .ncard .line { margin: 8px 0 12px; font: 700 24px/1.2 "Segoe UI"; }
+  .ncard .stats { display: flex; gap: 10px; } .ncard .st { flex: 1; background: #F6F4EE; border-radius: 12px; padding: 10px 12px; }
+  .ncard .st small { display: block; font-size: 12px; color: #4A5651; } .ncard .st b { font-size: 20px; }
+  .ncard .btns { display: flex; gap: 10px; margin-top: 14px; }
+  .ncard .btns div { flex: 1; height: 52px; border-radius: 12px; display: grid; place-items: center; font: 700 16px "Segoe UI"; border: 1px solid #DAD6CC; }
+  .ncard .btns .go { background: #1E6B52; color: #fff; border-color: #1E6B52; }
+  .saved { position: absolute; left: 24px; right: 24px; top: 120px; padding: 26px 10px 24px; text-align: center; color: #15201C; font-family: "Segoe UI"; opacity: 0;
+           background: #fff; border-radius: 24px; box-shadow: 0 14px 40px rgba(0,0,0,.18); z-index: 3; }
+  .saved .big { font: 800 64px "Segoe UI Variable Display", "Segoe UI"; color: #1E6B52; } .saved small { display: block; font: 600 18px "Segoe UI"; color: #4A5651; }
+
+  /* captions: reel-style pills */
+  .cap { position: absolute; left: 70px; right: 150px; top: 300px; text-align: left; }
+  .pill { display: inline-block; padding: 14px 26px 18px; border-radius: 22px; background: #fff; color: #0B1410; font: 900 62px/1.12 "Segoe UI Variable Display", "Segoe UI Black", "Segoe UI", "Segoe UI Emoji";
+          letter-spacing: -.02em; box-shadow: 0 14px 40px rgba(0,0,0,.35); margin-bottom: 12px; transform-origin: 0 50%; }
+  .pill.g { background: #2FA37A; color: #fff; } .pill.y { background: #F2B544; color: #1b1405; } .pill.k { background: #0B1410; color: #fff; border: 2px solid rgba(255,255,255,.2); }
+  .pill.sm { font-size: 44px; padding: 10px 20px 14px; }
+  .mid { position: absolute; left: 60px; right: 60px; top: 760px; text-align: center; }
+  .mid .pill { transform-origin: 50% 50%; }
+  .logo { font: 900 190px "Segoe UI Variable Display", "Segoe UI Black", "Segoe UI"; letter-spacing: -.05em; } .logo span { color: #5BD3A4; }
+  .tagline { font: 700 50px/1.2 "Segoe UI Variable Display", "Segoe UI"; margin-top: 6px; }
+  .built { display: inline-block; margin-top: 34px; padding: 12px 24px; border-radius: 999px; border: 2px solid rgba(255,255,255,.25); font: 600 32px "Segoe UI"; color: #CFE3D9; }
+  .w { display: inline-block; white-space: pre; }
+</style>
+</head>
+<body>
+<div id="bg"><div class="blob" id="b1"></div><div class="blob" id="b2"></div></div>
+<div id="world">
+  <div id="stage"><div id="shadow"></div><div id="phone"></div></div>
+  <div id="caps"></div>
+</div>
+<div id="flash"></div>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+const ease = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const eout = (x) => 1 - Math.pow(1 - x, 3);
+const back = (x) => { const c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const lerp = (a, b, x) => a + (b - a) * x;
+const TOTAL = 30;
+window.TOTAL = TOTAL;
+
+/* ---------- phone ---------- */
+const phone = $("#phone");
+for (let i = 0; i < 16; i++) {
+  const z = -16 + (32 * i) / 15 - 1, k = Math.abs(i - 8) / 8, l = Math.round(lerp(150, 52, k));
+  const d = document.createElement("div"); d.className = "layer"; d.style.transform = `translateZ(${z}px)`;
+  d.style.background = `linear-gradient(160deg, rgb(${l + 18},${l + 24},${l + 21}), rgb(${l - 30},${l - 26},${l - 28}) 55%, rgb(${l + 6},${l + 10},${l + 8}))`;
+  phone.appendChild(d);
+}
+for (const [top, h, side] of [[190, 96, "r"], [150, 46, "l"], [222, 72, "l"], [308, 72, "l"]]) {
+  const b = document.createElement("div"); b.className = "btn";
+  Object.assign(b.style, { top: top + "px", height: h + "px", [side === "r" ? "right" : "left"]: "-4px" }); phone.appendChild(b);
+}
+const front = document.createElement("div"); front.className = "front";
+front.innerHTML = `<div class="screen" id="screen"><div class="status"><span id="clock">11:47</span><span class="icons"><span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:9px"></i><i style="height:12px"></i></span><span class="batt"><i></i></span></span></div>
+  <div class="island"></div><div class="content" id="content"></div><div class="glare" id="glare"></div><div class="tap" id="tap"></div></div>`;
+phone.appendChild(front);
+
+const FOOD = `<div class="hd">Home ▾<small>12th Main, HSR Layout</small></div><div class="search">🔍&nbsp; Search for biryani, pizza…</div>
+  <div class="cats"><div class="cat"><b>🍛</b>Biryani</div><div class="cat"><b>🍕</b>Pizza</div><div class="cat"><b>🍔</b>Burgers</div><div class="cat"><b>🍜</b>Noodles</div></div>
+  <div class="card"><div class="pic" style="background:linear-gradient(135deg,#ffd9a8,#ff9f6b)">🍛</div><div class="meta"><b>Midnight Biryani House</b><span>★ 4.3 · 25–30 min</span></div></div>
+  <div class="card"><div class="pic" style="background:linear-gradient(135deg,#ffe9b0,#ffc65c)">🍕</div><div class="meta"><b>Slice Street</b><span>★ 4.1 · 30 min</span></div></div>`;
+const PAY = `<div class="who"><div class="av">SS</div><div class="nm">Sharma General Store</div><div class="id">sharmastores@upi</div></div>
+  <div class="amt">₹640</div><div class="note">Add a note</div>
+  <div class="keys">${"1 2 3 4 5 6 7 8 9 · 0 ⌫".split(" ").map((k) => `<i>${k}</i>`).join("")}</div>`;
+const card = (app, line, left, strong) => `<div class="scrim"></div><div class="ncard ${strong ? "strong" : ""}"><div class="stripe"></div><div class="app">${app}</div>
+  <div class="line">${line}</div><div class="stats"><div class="st"><small>Spent this week</small><b>₹1,840</b></div><div class="st"><small>Left till Sunday</small><b>${left}</b></div></div>
+  <div class="btns"><div>Continue</div><div class="go">Not today</div></div></div>`;
+
+// screen scenes: [start, end, html|img, card-in time or null]
+const SC = [
+  [0, 4.6, `<div class="lay food">${FOOD}${card("OPENING A FOOD APP", "4th order this week. Your kitchen has filed a missing person report.", "₹584", true)}</div>`, 1.55],
+  [4.6, 7.4, `<div class="lay food">${FOOD}${card("OPENING A FOOD APP", "It's 11:47 pm. Are you hungry, or just awake?", "₹584", false)}</div>`, 4.75],
+  [7.4, 10.2, `<div class="lay food">${FOOD}${card("OPENING A FOOD APP", "4th order is hafte. Delivery bhaiya ko ghar ka raasta yaad ho gaya.", "₹584", true)}</div>`, 7.55],
+  [10.2, 15.4, `<div class="lay pay">${PAY}${card("OPENING A UPI APP", "₹3,650 left till Sunday. Is this payment a need?", "₹3,650", false)}
+     <div class="saved" id="saved"><div class="big" id="savedNum">₹0</div><small>stayed in your pocket</small></div></div>`, 10.55],
+  [15.4, 16.6, `<div class="lay food">${FOOD}</div>`, null],
+  [16.6, 19.6, `<img class="shot" src="screens/12-split-result.png">`, null],
+  [19.6, 22.4, `<img class="shot" src="screens/13-chat.png">`, null],
+  [22.4, 25.2, `<img class="shot" src="screens/15-pie.png">`, null],
+  [25.2, 28.4, `<img class="shot" src="screens/02-home.png">`, null],
+  [28.4, 30.1, `<div class="lay food">${FOOD}</div>`, null],
+];
+const content = $("#content");
+const scEls = SC.map(([a, b, html]) => { const d = document.createElement("div"); d.className = "lay"; d.innerHTML = html; content.appendChild(d); return d; });
+
+/* ---------- camera / phone poses: [t, x, y, scale, rotY, rotX, rotZ] ---------- */
+const KEYS = [
+  // hook: the food app, then a punch-in on each roast card so the line reads big mid-frame
+  [0, 0, 60, 1.3, -8, 5, -2], [1.45, 0, 40, 1.26, -3, 3, 0], [1.75, 0, -400, 1.85, 0, 2, 0], [4.5, 0, -390, 1.8, 3, 2, 0],
+  [4.6, 0, 40, 1.26, -5, 3, -1], [4.95, 0, -400, 1.85, 0, 2, 0], [7.3, 0, -390, 1.8, -3, 2, 0],
+  [7.4, 0, 40, 1.26, 5, 3, 1], [7.75, 0, -400, 1.85, 0, 2, 0], [10.1, 0, -390, 1.8, 3, 2, 0],
+  [10.2, 0, 40, 1.26, -5, 3, -1], [10.75, 0, -400, 1.85, 0, 2, 0], [13.9, 0, -390, 1.8, 2, 2, 0],
+  [14.3, 0, 40, 1.26, 0, 3, 0], [15.3, 0, 40, 1.24, 4, 3, 0],
+  [15.6, 0, 470, .9, 0, 14, 0], [16.45, 0, 470, .9, 0, 14, 0],
+  [16.8, 0, 120, 1.36, -10, 4, -2], [19.4, 0, 120, 1.3, 6, 3, 1], [19.8, 0, 120, 1.36, 10, 4, 2], [22.2, 0, 120, 1.3, -6, 3, -1],
+  [22.6, 0, 120, 1.36, -10, 4, -2], [25.0, 0, 120, 1.3, 5, 3, 1], [25.6, 0, 820, .7, -22, 10, -3], [28.2, 0, 820, .7, 18, 10, 3],
+  [28.8, 0, 60, 1.3, -8, 5, -2], [30, 0, 60, 1.3, -8, 5, -2],
+];
+function pose(t) {
+  let i = 0; while (i < KEYS.length - 2 && t > KEYS[i + 1][0]) i++;
+  const a = KEYS[i], b = KEYS[i + 1], x = ease(seg(t, a[0], b[0]));
+  return a.map((v, k) => lerp(v, b[k], x));
+}
+
+/* ---------- captions ---------- */
+// [in, out, html, where]  where: "top" or "mid"
+const CAPS = [
+  [0.0, 1.55, `<span class="pill k sm">POV: 11:47 pm</span><br><span class="pill">opening the food app.</span><br><span class="pill y">again. 🍕</span>`, "top"],
+  [1.6, 4.55, `<span class="pill">my phone just</span><br><span class="pill y">ROASTED me 💀</span>`, "top"],
+  [4.65, 7.35, `<span class="pill">it even knows</span><br><span class="pill g">what time it is 😭</span>`, "top"],
+  [7.45, 10.15, `<span class="pill">and it roasts</span><br><span class="pill y">in Hinglish 🫠</span>`, "top"],
+  [10.25, 12.9, `<span class="pill">even before a</span><br><span class="pill g">UPI payment 👀</span>`, "top"],
+  [12.95, 15.35, `<span class="pill">then it counts what</span><br><span class="pill y">I DIDN'T spend 🤑</span>`, "top"],
+  [15.4, 16.6, `<span class="pill k">wait.</span><br><span class="pill y">it gets better</span>`, "mid"],
+  [16.65, 19.55, `<span class="pill">splits the bill by</span><br><span class="pill g">who ate what 🍗🥗🍺</span>`, "top"],
+  [19.65, 22.35, `<span class="pill">talk to it in</span><br><span class="pill y">ಕನ್ನಡ · हिन्दी · English</span>`, "top"],
+  [22.45, 25.15, `<span class="pill">shows where your</span><br><span class="pill g">money actually went 📍</span>`, "top"],
+];
+const capsEl = $("#caps");
+const capEls = CAPS.map(([a, b, html, where]) => {
+  const d = document.createElement("div"); d.className = where === "mid" ? "mid" : "cap"; d.innerHTML = html; capsEl.appendChild(d); return d;
+});
+const outro = document.createElement("div");
+outro.className = "mid"; outro.style.top = "300px";
+outro.innerHTML = `<div class="logo">Track<span>R</span></div><div class="tagline">the money coach that roasts you<br>before you spend</div><div class="built">built with Sarvam AI</div>`;
+capsEl.appendChild(outro);
+const cta = document.createElement("div");
+cta.className = "mid"; cta.style.top = "1000px";
+cta.innerHTML = `<span class="pill y sm">send this to your 2 am food-app friend 👇</span>`;
+capsEl.appendChild(cta);
+
+const HITS = [1.55, 4.75, 7.55, 10.55, 16.6, 25.2];   // impact moments: punch zoom + flash
+const TAPS = [[14.0, 300, 785]];
+
+window.render = (t) => {
+  $("#b1").style.transform = `translate(${90 + Math.sin(t * .4) * 160}px, ${520 + Math.cos(t * .33) * 200}px)`;
+  $("#b2").style.transform = `translate(${300 + Math.cos(t * .29) * 200}px, ${1050 + Math.sin(t * .37) * 180}px)`;
+
+  // impacts: quick punch-in, shake, a short flash
+  let punch = 0, shake = 0, flash = 0;
+  for (const h of HITS) {
+    const k = seg(t, h, h + .35);
+    if (k > 0 && k < 1) { punch = Math.max(punch, (1 - k) * .06); shake = Math.max(shake, (1 - k) * 14); flash = Math.max(flash, (1 - k) * .22); }
+  }
+  $("#flash").style.opacity = flash;
+  $("#world").style.transform = `translate(${Math.sin(t * 90) * shake}px, ${Math.cos(t * 77) * shake}px) scale(${1 + punch})`;
+
+  const [x, y, s, ry, rx, rz] = pose(t).slice(1);
+  const fl = Math.sin(t * 1.6) * 6;
+  phone.style.transform = `translate3d(${x}px, ${y + fl}px, 0) scale(${s}) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg)`;
+  $("#shadow").style.transform = `translate(${x}px, ${y + 435 * s + 30}px) scale(${s}, ${s})`;
+  $("#glare").style.backgroundPosition = `${50 + ry * 2.4}% 0`;
+  $("#clock").textContent = t >= 16.6 && t < 28.4 ? "9:41" : "11:47";
+
+  // screen scenes (hard cuts on the beat, like a reel)
+  SC.forEach(([a, b, , cin], i) => {
+    const on = t >= a && t < b;
+    const el = scEls[i]; el.style.display = on ? "" : "none";
+    if (!on) return;
+    if (cin != null) {
+      const k = back(seg(t, cin, cin + .45));
+      const c = el.querySelector(".ncard"), sc = el.querySelector(".scrim");
+      let out = 0;
+      if (i === 3) out = eout(seg(t, 14.15, 14.55));          // "Not today" sends it away
+      c.style.transform = `translateY(${(1 - k) * 440 + out * 520}px)`;
+      sc.style.opacity = seg(t, cin - .05, cin + .25) * (1 - out);
+    }
+    if (i === 3) {
+      const sv = el.querySelector("#saved"), k = eout(seg(t, 14.4, 14.9));
+      sv.style.opacity = k; sv.style.transform = `translateY(${(1 - k) * 30}px) scale(${.9 + .1 * k})`;
+      el.querySelector("#savedNum").textContent = "₹" + Math.round(427 * eout(seg(t, 14.5, 15.2)));
+    }
+    const img = el.querySelector(".shot");
+    if (img) img.style.transform = `translateY(${-lerp(0, 40, seg(t, a, b))}px)`;
+  });
+
+  const tp = $("#tap"); tp.style.opacity = 0;
+  for (const [tt, tx, ty] of TAPS) {
+    const k = seg(t, tt - .1, tt + .45);
+    if (k > 0 && k < 1) { tp.style.left = tx + "px"; tp.style.top = ty + "px"; tp.style.opacity = Math.sin(k * Math.PI); tp.style.transform = `scale(${.6 + k * .8})`; }
+  }
+
+  // captions: each pill pops in with a little overshoot and tilt, staggered
+  CAPS.forEach(([a, b], i) => {
+    const el = capEls[i], on = t >= a && t < b;
+    el.style.display = on ? "" : "none";
+    if (!on) return;
+    el.querySelectorAll(".pill").forEach((p, j) => {
+      const k = back(seg(t, a + j * .12, a + j * .12 + .3));
+      p.style.opacity = clamp(seg(t, a + j * .12, a + j * .12 + .12), 0, 1);
+      p.style.transform = `scale(${.6 + .4 * k}) rotate(${(j % 2 ? 1.5 : -1.5) * (1 - k * .6)}deg)`;
+    });
+  });
+  const oOn = t >= 25.3 && t < 28.6;
+  outro.style.display = oOn ? "" : "none";
+  if (oOn) {
+    [...outro.children].forEach((c, j) => {
+      const k = back(seg(t, 25.35 + j * .25, 25.75 + j * .25)), o = seg(t, 28.25, 28.55);
+      c.style.opacity = clamp(seg(t, 25.35 + j * .25, 25.6 + j * .25) - o, 0, 1); c.style.transform = `translateY(${(1 - k) * 40}px) scale(${.85 + .15 * k})`;
+    });
+  }
+  const cOn = t >= 26.4 && t < 28.6;
+  cta.style.display = cOn ? "" : "none";
+  if (cOn) { const k = back(seg(t, 26.4, 26.8)); cta.style.opacity = clamp(seg(t, 26.4, 26.6) - seg(t, 28.25, 28.55), 0, 1); cta.firstChild.style.transform = `scale(${.6 + .4 * k}) rotate(${-2 + Math.sin(t * 6) * 1.2}deg)`; }
+};
+window.ready = () => Promise.all([...document.images].map((im) => im.complete ? 1 : new Promise((r) => { im.onload = im.onerror = r; })))
+  .then(() => document.fonts.ready).then(() => true);
+window.render(0);
+</script>
+</body>
+</html>
