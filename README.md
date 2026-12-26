@@ -2,9 +2,11 @@
 
 Sarvam Year-End Hackathon, **Save More Money** track.
 
-TrackR reads UPI payments from bank SMS, understands what you bought from an uploaded bill, and shows a short,
-funny nudge the moment you open Zomato, Swiggy or Blinkit. Food apps send witty notifications to make you order;
-TrackR uses the same charm to make you pause.
+TrackR is an Android app. It reads UPI payments from bank SMS, logs cash when you say it out loud, splits a bill by who
+actually had what, and shows a short, funny nudge the moment you open Zomato, Swiggy, Blinkit or a UPI app. Food apps send
+witty notifications to make you order; TrackR uses the same charm to make you pause.
+
+**Built on 8 Sarvam products** · **10 Indian languages** · **no TrackR server on the phone**
 
 <p>
 <img src="docs/screenshots/3-nudge.png" width="270" alt="Nudge over Zomato at 12:40 am">
@@ -14,7 +16,9 @@ TrackR uses the same charm to make you pause.
 
 ## Try the demo in 2 minutes
 
-1. Open the dashboard and tap **Try the demo**. That loads about 2.5 months of realistic, made-up payments, with no login.
+1. Open TrackR ([on your phone](#android-app-on-a-real-phone-usb) or [in a browser](#backend-and-web-dashboard)) and choose **Try the demo**. That loads
+   about 2.5 months of realistic, made-up payments, with no login. On the phone, first add your Sarvam key under **More**, which the
+   AI steps need.
 2. On **Home**, tap **Zomato at 12:40 am** to see the nudge the phone would show.
 3. Open **Bills**, then **Use the sample bill**. Sarvam Document AI reads it in about 7 to 10 seconds. Confirm the matching
    ₹2,845 payment and tap **Split the bill**: a veg non-drinker, a non-veg drinker and a non-veg non-drinker each pay what
@@ -25,34 +29,56 @@ TrackR uses the same charm to make you pause.
 5. Open **Ask**, tap the mic and speak in any of the languages below, or type `How much did I spend on food delivery this week?` or `ಈ ತಿಂಗಳು ಮತ್ತು ಕಳೆದ ತಿಂಗಳ ಖರ್ಚು ಹೋಲಿಸಿ`.
 6. Open **Map** to see the clustered pins, the pie by category or by place, and **Share as image**.
 
-## Where each Sarvam product is used
+## The Sarvam stack
 
-| Product | Where | What it does |
+| Product | What it does in TrackR |
+|---|---|
+| **Sarvam Prism** (`sarvam-prism`) | Labels every payment in one call: category, online or in person, and impulse score. Below 0.8 probability, TrackR asks you with one tap and remembers the answer. It also picks the best nudge and checks that it's kind, labels bill items veg / non-veg / alcohol / shared, and answers "Should I buy this?" |
+| **Sarvam 105B** (`sarvam-105b`) | Writes nudges from facts that code computed, answers questions about your spending with read-only tools, turns "Rahul is veg" into the split table, and writes short explanations. |
+| **Document AI Extract** | Reads a bill from a PDF, photo or screenshot: items, quantities, fees, food tax, alcohol tax, tip and total. |
+| **Saaras** (`saaras:v4`) | Hears your questions and detects the language. For splits, it hears who had what and translates it to English. |
+| **Dictate** (`dictate-v1`) | Turns "forty rupees for chai" into a draft cash payment. |
+| **Bulbul** (`bulbul:v4-flash`) | Reads answers and nudges aloud. |
+| **Mayura** (`mayura:v1`) | Puts the split message into a friend's language, and translates the built-in nudges. |
+| **Token Factory** (`gemma4`) | A second nudge writer. It and 105B write at the same time, and Prism picks the best line without knowing who wrote it. |
+
+<details>
+<summary>Where to find each one in the code</summary>
+
+| Product | Phone (`android/app/src/main/java/com/trackr/app/`) | Web (`backend/app/`) |
 |---|---|---|
-| **Sarvam Prism** (`sarvam-prism`) | `backend/app/labels.py` | One call per payment: category (choice), online or in person (yes/no), impulse (5-level score). Below 0.8 top probability, the dashboard asks you with one tap and remembers your answer for that merchant. |
-| | `backend/app/nudges.py` | Picks the best of the candidate lines (choice), the strength (gentle/strong), and a safety yes/no per line, all in one call. |
-| | `backend/app/bills.py` | Labels every bill item veg / non-veg / alcohol / shared in one call (the item list is billed once). |
-| | `POST /api/buy` | "Should I buy this?": buy / wait / skip with its probability. |
-| **Sarvam 105B** (`sarvam-105b`) | `backend/app/nudges.py` | Writes 5 short lines from facts that code computed (spend, limit, order count, usual time, last bill). |
-| | `backend/app/chat.py` | Chat with tool calling: `get_spend`, `list_payments`, `compare_periods`, `get_bill_items`. Read-only, no free-form SQL. Replies in your language. |
-| | `POST /api/buy`, `POST /api/report/summary` | Two-sentence explanations, using only numbers that code computed. |
-| **Document AI Extract** (`doc_ai.extract`) | `backend/app/bills.py`, `main.py` | Schema extraction of merchant, date, items (name, qty, line total), discount, delivery and other fees, food tax, alcohol tax, tip and grand total. The job is polled with visible progress. |
+| Prism | `Labels.java`, `Nudges.java`, `Bills.java`, `LocalApi.java` | `labels.py`, `nudges.py`, `bills.py`, `main.py` |
+| 105B | `Nudges.java`, `Chat.java`, `Voice.java`, `LocalApi.java` | `nudges.py`, `chat.py`, `voice.py`, `main.py` |
+| Document AI | `Bills.java`, `LocalApi.java` | `bills.py`, `main.py` |
+| Saaras, Dictate, Bulbul, Mayura | `Voice.java` | `voice.py` |
+| Token Factory | `Nudges.java` | `nudges.py` |
 
-| **Saaras** (`saaras:v4`) | `backend/app/voice.py`, `POST /api/voice/ask` | Spoken questions, with the language detected. The answer is read back. |
-| | `POST /api/voice/people` | "Rahul is veg, Priya didn't drink", translated to English, then turned into the split table by 105B. |
-| **Dictate** (`dictate-v1`) | `POST /api/voice/payment` | Logs cash payments by voice. A draft you check first: the amount is filled in only if it was said as money ("50 rupees"), and left blank or flagged when unclear. |
-| **Bulbul** (`bulbul:v4-flash`) | `POST /api/speak` | Reads nudges and answers aloud, in a voice for each language. |
-| **Mayura** (`mayura:v1`) | `POST /api/translate`, `backend/app/nudges.py` | Split messages in a friend's language (names and amounts are never sent for translation), and backup nudges in languages with no handwritten ones. A translation that changes a number is thrown away. |
-| **Token Factory** (`gemma4`) | `backend/app/nudges.py` | A second nudge writer. It and 105B write at the same time, and Prism picks the best line without knowing who wrote it. |
+Every request goes through one file: `Sarvam.java` on the phone, `sarvam.py` on the web.
 
-**Languages:** Hindi, Kannada, Tamil, Telugu, Malayalam, Marathi, Bengali, Gujarati, Punjabi and Odia, plus English and
-Hinglish, for nudges, chat, voice and split messages, in the phone app and on the web. Screen labels are in English.
+</details>
 
-On the phone the same features live in `android/app/src/main/java/com/trackr/app/`: `Voice.java`, `Sarvam.java`, `Nudges.java` and
-`LocalApi.java`. The handwritten overlay lines are translated once when you pick a language, so the nudge still appears instantly.
+### Languages
+
+Hindi, Kannada, Tamil, Telugu, Malayalam, Marathi, Bengali, Gujarati, Punjabi and Odia, plus English and Hinglish.
+
+| | How it works |
+|---|---|
+| Nudges | Pick a language under **More**. The AI writes in it, and the built-in lines are translated once so the nudge still appears instantly. |
+| Ask | Type or speak in any of them. The answer comes back in the same language. |
+| Voice | Say cash payments and who had what in any of them. |
+| Split messages | Pick the language your friend reads. |
+
+Buttons and menus are in English.
+
+### Checks on what the AI says
+
+- **Cash amounts:** filled in only when you said the number as money ("50 rupees"). If you said other numbers too, TrackR asks you to
+  check; if it can't tell, it leaves the amount blank. Nothing is saved until you confirm.
+- **Translations:** thrown away if any number changed. In split messages, people's names and amounts are copied, never sent for translation.
+- **Nudges:** every number is checked against the facts, and Prism rejects unkind lines.
 
 **Rule: code does all the maths.** The models only label, choose and explain. Every number in an AI nudge is checked
-against the computed facts (any script: Kannada and Devanagari digits too). If one doesn't match, a handwritten line is
+against the computed facts, in any Indian script. If one doesn't match, a handwritten line is
 used instead. Every call sets `max_tokens` (Prism takes none), handles empty replies (it retries once with reasoning off), and
 fails with a clear message so you can carry on by hand.
 
@@ -73,7 +99,7 @@ Phone (Java, com.trackr.app): no TrackR server       Web demo (Python, FastAPI, 
   an environment variable on the server. No key is in the repo.
 - **Access (web):** each demo visitor gets a random 256-bit token. The server stores only its
   SHA-256, and every row is scoped to it.
-- **Privacy:** on the phone, payments stay on the phone. Labelling sends Sarvam the merchant, UPI ID, amount and time, never the SMS
+- **Privacy:** on the phone, your payment history stays on the phone. Labelling sends Sarvam the merchant, UPI ID, amount and time, never the SMS
   text. Recordings, translations and speech are passed to Sarvam and not stored or cached by TrackR. Logs contain no personal data. **More → Delete my data**
   removes everything.
 
@@ -92,29 +118,6 @@ Phone (Java, com.trackr.app): no TrackR server       Web demo (Python, FastAPI, 
 | `splits` | people and the paise-exact result |
 
 ## Setup
-
-### Backend and web dashboard
-
-```bash
-cd backend
-pip install -r requirements.txt
-cp ../.env.example ../.env          # then paste your key after SARVAM_API_KEY= in .env (never commit it)
-python hello_sarvam.py              # one sarvam-105b call and one sarvam-prism call
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
-# open http://localhost:8000 and tap "Try the demo"
-```
-
-Tests: `cd backend && python -m pytest -q` (75 tests: month start, target limits, split maths, map totals,
-nudge number checks, voice and translation checks, and API behaviour with Sarvam switched off).
-
-`python check_voice.py` makes one real call to each voice and language product and prints what failed, if anything.
-
-### Put the demo online
-
-The `Dockerfile` runs on any container host. On Render: **New → Blueprint**, pick this repo (it reads `render.yaml`), and paste
-`SARVAM_API_KEY`. AI calls stop at `TRACKR_DAILY_AI_CALLS` a day (3,000 by default) and `TRACKR_AI_CALLS_PER_10_MIN` per
-visitor (120), and everything then falls back to the built-in lines and manual entry. The daily count is kept on disk, so a host with
-a temporary disk resets it on a redeploy or restart. For a hard ceiling, use a Sarvam account with limited credits. The microphone needs HTTPS or `localhost`.
 
 ### Android app on a real phone (USB)
 
@@ -139,24 +142,51 @@ a temporary disk resets it on a redeploy or restart. For a hard ceiling, use a S
 Unit tests: `cd android && ./gradlew testDebugUnitTest` (made-up bank and wallet SMS, skip rules, month start,
 nudge moments, 14-day no-repeat, split and map maths, spoken amounts and languages).
 
+### Backend and web dashboard
+
+```bash
+cd backend
+pip install -r requirements.txt
+cp ../.env.example ../.env          # then paste your key after SARVAM_API_KEY= in .env (never commit it)
+python hello_sarvam.py              # one sarvam-105b call and one sarvam-prism call
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+# open http://localhost:8000 and tap "Try the demo"
+```
+
+Tests: `cd backend && python -m pytest -q` (75 tests: month start, target limits, split maths, map totals,
+nudge number checks, voice and translation checks, and API behaviour with Sarvam switched off).
+
+`python check_voice.py` makes one real call to each voice and language product and prints what failed, if anything.
+
+### Put the demo online
+
+The `Dockerfile` runs on any container host. On Render: **New → Blueprint**, pick this repo (it reads `render.yaml`), and paste
+`SARVAM_API_KEY`. AI calls stop at `TRACKR_DAILY_AI_CALLS` a day (3,000 by default) and `TRACKR_AI_CALLS_PER_10_MIN` per
+visitor (120), and everything then falls back to the built-in lines and manual entry. The daily count is kept on disk, so a host with
+a temporary disk resets it on a redeploy or restart. For a hard ceiling, use a Sarvam account with limited credits. The microphone needs HTTPS or `localhost`.
+
 ## Features
 
 1. **Payments from SMS**: parsed on the phone; skips OTPs, credits, failed payments, collect requests, refunds and
    duplicates; never reads a balance as the amount (PhonePe wallet SMS show both); month start is the 1st at 00:00.
 2. **Smart labels** (Prism): category, online or in person, and impulse score in one call; asks with one tap below 0.8 and remembers the answer.
-3. **Creative nudges**: 105B writes 5 lines, Prism picks one; cached on the phone. Moments: ordering again, late night,
-   quick grocery run, near the limit, good streak. handwritten backup lines (English, Hinglish, Kannada).
+3. **Creative nudges**: 105B and Gemma 4 each write lines, Prism picks one; cached on the phone. Moments: ordering again, late
+   night, quick grocery run, near the limit, good streak. UPI apps get a plain budget line. Handwritten backup lines in English,
+   Hinglish and Kannada, translated for the other languages.
    Under 15 words, no repeats within 14 days, no jokes about body, health, family or money troubles. Shows spent this week and what's left, with
    **Continue** / **Not today** (logged). At most one reminder a day, 20 minutes before your usual order time.
 4. **Bills** (Document AI): PDF, photo or screenshot, by upload or via Android's **Share** menu. It checks that the parts add up,
    highlights doubtful fields for editing, and matches the bill to a payment by total and time.
 5. **Fair split**: each item is shared only by the people it applies to; food tax, fees, tip and discount are split in proportion to
-   what each person had; alcohol tax goes to drinkers only. Paise-exact, with a WhatsApp-ready message.
+   what each person had; alcohol tax goes to drinkers only. Paise-exact. Set who had what by tapping, or just say it, then send
+   the WhatsApp message in your friend's language.
 6. **Targets and dashboard**: weekly limit = what's left ÷ days left × 7 (fewer near month end); safe-per-day;
    month-end forecast; 80% and 100% alerts; a suggested target from past spending (you decide); categories, top merchants,
    impulse spending, and money saved by "Not today". **Should I buy this?** gives Prism's verdict plus two sentences from 105B.
-7. **Chat** (105B + read-only tools) in English and 10 Indian languages, typed or spoken.
-8. **Spend map report**: Leaflet + OpenStreetMap (credit visible), nearby payments grouped, circle area ∝ money spent; tap a pin
+7. **Ask** (105B + read-only tools) in English and 10 Indian languages, typed or spoken, with answers read aloud.
+8. **Cash by voice**: cash never sends an SMS, so say it instead. TrackR drafts the payment and you confirm it. It also asks before
+   saving what looks like the same payment twice.
+9. **Spend map report**: Leaflet + OpenStreetMap (credit visible), nearby payments grouped, circle area ∝ money spent; tap a pin
    for its details; pie by category or by place (at most 6 slices, ₹ and %); this week / this month / custom dates; online
    and unmapped totals shown separately, so the map, the pie and the total always agree; add a place by hand for old SMS; a two-sentence
    summary; **Share as image** with places hidden by default.
