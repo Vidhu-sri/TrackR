@@ -33,6 +33,10 @@ public final class Prefs {
     public static void setDemoMode(Context c, boolean on) { p(c).edit().putBoolean("demo", on).apply(); }
 
     // ---- nudge pack cache ----
+    /** Handwritten nudge lines translated on this phone, by language. TrackR's own text, nothing personal. */
+    static String lines(Context c, String lang) { return p(c).getString("lines_" + lang, null); }
+    static void saveLines(Context c, String lang, String json) { p(c).edit().putString("lines_" + lang, json).apply(); }
+
     public static void savePack(Context c, String json) { p(c).edit().putString("pack", json).apply(); }
     public static String pack(Context c) { return p(c).getString("pack", null); }
 

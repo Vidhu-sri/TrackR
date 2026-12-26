@@ -14,7 +14,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
     device TEXT PRIMARY KEY,               -- sha256(token)
     created_ms INTEGER NOT NULL,
-    lang TEXT NOT NULL DEFAULT 'en',       -- en | hinglish | kn
+    lang TEXT NOT NULL DEFAULT 'en',       -- a key of langs.LANGS
     monthly_target INTEGER,                -- paise, NULL = not set
     nudges_on INTEGER NOT NULL DEFAULT 1,
     notify_on INTEGER NOT NULL DEFAULT 1,

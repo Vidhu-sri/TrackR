@@ -7,15 +7,21 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Creative nudges: sarvam-105b writes 5 lines from code-computed facts, Prism picks the best and its strength.
+ * Creative nudges: sarvam-105b and gemma4 (Token Factory) each write lines from code-computed facts, then Prism picks
+ * the best one and its strength without knowing who wrote it.
  * Every number in an AI line is checked against the facts; any mismatch falls back to a handwritten line.
  * The checks are pure Java (unit tested). Ported from backend/app/nudges.py.
  */
@@ -26,7 +32,16 @@ public final class Nudges {
     static {
         LANG_NAMES.put("en", "English");
         LANG_NAMES.put("hinglish", "Hinglish (Hindi in Roman letters mixed with English)");
+        LANG_NAMES.put("hi", "Hindi (Devanagari script)");
         LANG_NAMES.put("kn", "Kannada (Kannada script)");
+        LANG_NAMES.put("ta", "Tamil (Tamil script)");
+        LANG_NAMES.put("te", "Telugu (Telugu script)");
+        LANG_NAMES.put("ml", "Malayalam (Malayalam script)");
+        LANG_NAMES.put("mr", "Marathi (Devanagari script)");
+        LANG_NAMES.put("bn", "Bengali (Bengali script)");
+        LANG_NAMES.put("gu", "Gujarati (Gujarati script)");
+        LANG_NAMES.put("pa", "Punjabi (Gurmukhi script)");
+        LANG_NAMES.put("od", "Odia (Odia script)");
     }
 
     // Topics we never joke about. Prism also screens each line; this is a cheap first pass.
@@ -210,11 +225,40 @@ public final class Nudges {
         return lines;
     }
 
-    static List<String> writeCandidates(JSONObject f, String moment, String lang) throws Sarvam.SarvamException, JSONException {
+    static List<String> writeCandidates(String model, JSONObject f, String moment, String lang) throws Sarvam.SarvamException, JSONException {
         String name = LANG_NAMES.containsKey(lang) ? LANG_NAMES.get(lang) : "English";
         String prompt = "Language: " + name + "\nMoment: " + moment.replace('_', ' ') + "\nFacts: "
                 + factsForPrompt(f, moment) + "\n\n" + EXAMPLES + "\n\nWrite the 5 lines now.";
-        return parseCandidates(Sarvam.chatText(prompt, SYSTEM, 1200));
+        return parseCandidates(Sarvam.chatText(model, prompt, SYSTEM, 1200));
+    }
+
+    /** {line: who wrote it}. Both write at the same time. One failing is fine; both failing throws. */
+    static Map<String, String> twoWriters(JSONObject f, String moment, String lang) throws Sarvam.SarvamException {
+        String[][] writers = {{Sarvam.CHAT_MODEL, "Sarvam 105B"}, {Sarvam.SECOND_WRITER, "Gemma 4 on Sarvam Token Factory"}};
+        Map<String, String> out = new LinkedHashMap<>();
+        Sarvam.SarvamException error = null;
+        ExecutorService ex = Executors.newFixedThreadPool(writers.length);
+        try {
+            List<Future<List<String>>> jobs = new ArrayList<>();
+            for (String[] w : writers) jobs.add(ex.submit(() -> writeCandidates(w[0], f, moment, lang)));
+            for (int i = 0; i < writers.length; i++) {
+                try {
+                    for (String s : jobs.get(i).get()) if (!out.containsKey(s)) out.put(s, writers[i][1]);
+                } catch (ExecutionException e) {
+                    if (error == null) {
+                        error = e.getCause() instanceof Sarvam.SarvamException ? (Sarvam.SarvamException) e.getCause()
+                                : new Sarvam.SarvamException("Couldn't write a new line just now.", 0);
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        } finally {
+            ex.shutdown();
+        }
+        if (out.isEmpty() && error != null) throw error;
+        return out;
     }
 
     /** Prism: best line (choice), strength (gentle|strong), and a safety yes/no per line, in one call. */
@@ -256,11 +300,13 @@ public final class Nudges {
         JSONObject f = new JSONObject(facts.toString()).put("_moment", moment);
         String error;
         try {
-            List<String> c = screen(writeCandidates(f, moment, lang), f, recent);
+            Map<String, String> written = twoWriters(f, moment, lang);
+            List<String> c = screen(new ArrayList<>(written.keySet()), f, recent);
             if (!c.isEmpty()) {
                 String[] picked = choose(c, f, moment);
                 if (picked != null) {
-                    return new JSONObject().put("moment", moment).put("line", picked[0]).put("strength", picked[1]).put("source", "ai");
+                    return new JSONObject().put("moment", moment).put("line", picked[0]).put("strength", picked[1])
+                            .put("source", "ai").put("writer", written.get(picked[0]));
                 }
             }
             error = "No AI line passed the checks";

@@ -8,12 +8,13 @@ import re
 import secrets
 from datetime import datetime, timedelta
 
-from fastapi import BackgroundTasks, Depends, FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import bills, chat, config, db, demo, labels, mapreport, money, nudges, sarvam, stats
+from . import bills, chat, config, db, demo, labels, langs, limits, mapreport, money, nudges, sarvam, stats, voice
 from .money import IST, rupees, to_ist
 from .samplebill import build as build_sample_bill
 
@@ -42,6 +43,18 @@ def device(x_trackr_token: str = Header(default="")) -> str:
 @app.exception_handler(sarvam.SarvamError)
 def sarvam_error(_req, exc):
     return JSONResponse(status_code=503, content={"detail": str(exc), "sarvam_failed": True})
+
+
+@app.middleware("http")
+async def remember_visitor(req: Request, call_next):
+    """Every Sarvam call made for this request, background jobs included, counts towards this visitor's budget."""
+    limits.visitor.set(req.client.host if req.client else "?")
+    return await call_next(req)
+
+
+@app.get("/health")
+def health():
+    return {"ok": True, "ai": bool(config.SARVAM_API_KEY)}
 
 
 @app.post("/api/demo")
@@ -92,7 +105,7 @@ def dashboard(dev: str = Depends(device)):
 
 
 class Settings(BaseModel):
-    lang: str | None = Field(default=None, pattern="^(en|hinglish|kn)$")
+    lang: str | None = Field(default=None, pattern=langs.PATTERN)
     nudges_on: bool | None = None
     notify_on: bool | None = None
 
@@ -139,6 +152,7 @@ class PaymentIn(BaseModel):
     place: str | None = Field(default=None, max_length=120)
     is_online: bool | None = None
     category: str | None = None
+    repeat: bool = False  # typed or spoken payments only: the user said it's a second, separate payment
 
 
 class PaymentsIn(BaseModel):
@@ -201,7 +215,7 @@ def add_payments(body: PaymentsIn, bg: BackgroundTasks, dev: str = Depends(devic
     added, dups = [], 0
     with db.tx() as con:
         for p in body.payments:
-            if is_duplicate(con, dev, p):
+            if not (p.repeat and body.source == "manual") and is_duplicate(con, dev, p):
                 dups += 1
                 continue
             cat = p.category if p.category in labels.CATEGORIES else None
@@ -328,7 +342,7 @@ def nudge_preview(body: NudgePreview, dev: str = Depends(device)):
         n = nudges.generate(con, dev, f, moment, d["lang"], t)
         if not n["line"]:  # late-night backups need the clock, which the phone fills in
             tm = nudges.clock(f["now_minute"])
-            n["line"] = nudges.backup_lines(d["lang"], moment, f, tm)[0]
+            n["line"] = nudges.localise(nudges.backup_lines(d["lang"], moment, f, tm)[0], d["lang"])
         con.execute("INSERT INTO nudges(device, moment, line, strength, source, facts_json, created_ms) "
                     "VALUES (?,?,?,?,?,?,?)", (dev, f"{kind}:{n['moment']}", n["line"], n["strength"], n["source"],
                                                json.dumps(f), db.now_ms()))
@@ -351,7 +365,8 @@ def budget_preview(dev, t):
         if all(vals.get(k) for k in keys):
             lines.append(tpl.format(**{k: vals[k] for k in keys}))
     fresh = [s for s in lines if nudges.norm_line(s) not in recent] or lines
-    return {"moment": "budget", "line": fresh[0] if fresh else "Quick pause before you pay. Is this one needed?",
+    line = fresh[0] if fresh else "Quick pause before you pay. Is this one needed?"
+    return {"moment": "budget", "line": nudges.localise(line, d["lang"]),
             "strength": "strong" if f["pay_near_limit"] else "gentle", "source": "backup",
             "spent_week": f"₹{rupees(f['pay_spent_week'])}",
             "left_till_sunday": f"₹{rupees(f['pay_left_till_sunday'])}" if f["pay_left_till_sunday"] is not None else None,
@@ -577,6 +592,61 @@ class ChatIn(BaseModel):
 def chat_endpoint(body: ChatIn, dev: str = Depends(device)):
     with db.tx() as con:
         return chat.answer(con, dev, now(), body.messages)
+
+
+# ---------- voice and languages ----------
+
+async def read_audio(file: UploadFile) -> bytes:
+    data = await file.read(voice.MAX_AUDIO + 1)
+    if len(data) > voice.MAX_AUDIO:
+        raise HTTPException(400, "That recording is too long. Keep it under 28 seconds.")
+    if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        raise HTTPException(400, "That recording couldn't be read. Try again.")
+    return data
+
+
+@app.post("/api/voice/ask")
+async def voice_ask(file: UploadFile = File(...), dev: str = Depends(device)):
+    """Saaras: a spoken question in any supported language, as text for the chat."""
+    return await run_in_threadpool(voice.transcribe, await read_audio(file))
+
+
+@app.post("/api/voice/people")
+async def voice_people(file: UploadFile = File(...), current: str = Form(default="[]", max_length=5000),
+                       dev: str = Depends(device)):
+    """Saaras and 105B: who had what, spoken."""
+    try:
+        now_list = [Person(**p).model_dump() for p in json.loads(current)][:30]
+    except (ValueError, TypeError):
+        raise HTTPException(400, "Please check the list of people.")
+    return await run_in_threadpool(voice.people, await read_audio(file), now_list)
+
+
+@app.post("/api/voice/payment")
+async def voice_payment(file: UploadFile = File(...), dev: str = Depends(device)):
+    """Dictate: a draft cash payment. The page asks the user to confirm before saving it."""
+    return await run_in_threadpool(voice.payment, await read_audio(file))
+
+
+class SpeakIn(BaseModel):
+    text: str = Field(min_length=1, max_length=3000)
+    lang: str = Field(default="en", pattern=langs.PATTERN)
+
+
+@app.post("/api/speak")
+def speak(s: SpeakIn, dev: str = Depends(device)):
+    return {"audio_b64": voice.speak(s.text, s.lang), "type": "audio/mpeg"}
+
+
+class TranslateIn(BaseModel):
+    text: str = Field(min_length=1, max_length=3000)
+    lang: str = Field(pattern=langs.PATTERN)
+
+
+@app.post("/api/translate")
+def translate(t: TranslateIn, dev: str = Depends(device)):
+    """The split message in a friend's language, with names and amounts untouched."""
+    return {"text": voice.translate_message(t.text, t.lang)}
 
 
 # ---------- should I buy this? ----------

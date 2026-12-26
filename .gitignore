@@ -2,6 +2,7 @@
 __pycache__/
 *.pyc
 *.db
+*.db.usage
 .pytest_cache/
 # Android
 android/.gradle/

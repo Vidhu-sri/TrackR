@@ -1,0 +1,6 @@
+**
+!backend
+backend/tests
+backend/*.db
+**/__pycache__
+**/.pytest_cache

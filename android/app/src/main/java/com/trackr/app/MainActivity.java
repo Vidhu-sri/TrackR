@@ -1,14 +1,17 @@
 package com.trackr.app;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Base64;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -34,10 +37,11 @@ import java.util.concurrent.Executors;
  */
 public class MainActivity extends Activity {
     static final String ORIGIN = "https://trackr.local";
-    private static final int PICK_FILE = 7;
+    private static final int PICK_FILE = 7, ASK_MIC = 8;
     private final ExecutorService apiPool = Executors.newFixedThreadPool(3);
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
+    private PermissionRequest micRequest;   // the page is waiting for Android's microphone prompt
     private LocalApi api;
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -55,6 +59,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
+        s.setMediaPlaybackRequiresUserGesture(false);   // a spoken question gets a spoken answer
         web.addJavascriptInterface(new Bridge(), "TrackRAndroid");
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -77,6 +82,26 @@ public class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            /** The microphone, for TrackR's own page only, and only after the user taps a mic button. */
+            @Override
+            public void onPermissionRequest(PermissionRequest r) {
+                boolean mic = r.getResources().length == 1 && PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r.getResources()[0]);
+                if (!mic || !"trackr.local".equals(r.getOrigin().getHost())) {
+                    r.deny();
+                } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    r.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                } else {
+                    if (micRequest != null) micRequest.deny();
+                    micRequest = r;
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, ASK_MIC);
+                }
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest r) {
+                if (r == micRequest) micRequest = null;
+            }
+
             @Override
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams params) {
                 fileCallback = cb;
@@ -126,6 +151,19 @@ public class MainActivity extends Activity {
             AppMonitorService.start(this);
             if (!Prefs.imported(this) && PermissionsActivity.smsAllowed(this)) Sync.importHistory(this);
             Sync.refreshPack(this);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(req, permissions, results);
+        if (req != ASK_MIC || micRequest == null) return;
+        PermissionRequest r = micRequest;
+        micRequest = null;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+            r.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+        } else {
+            r.deny();
         }
     }
 

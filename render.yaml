@@ -1,0 +1,12 @@
+# Render: New > Blueprint > pick this repo, then paste SARVAM_API_KEY when asked.
+services:
+  - type: web
+    name: trackr
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: TRACKR_DAILY_AI_CALLS
+        value: "3000"

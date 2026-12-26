@@ -141,6 +141,11 @@ public final class LocalApi {
             case "GET /api/bills": return listBills(db);
             case "POST /api/bills/manual": return manualBill(db, b);
             case "POST /api/chat": return chat(db, b);
+            case "POST /api/voice/ask": return Voice.ask(audio(b));
+            case "POST /api/voice/people": return Voice.people(audio(b), currentPeople(b));
+            case "POST /api/voice/payment": return Voice.payment(audio(b));
+            case "POST /api/speak": return new JSONObject().put("audio_b64", Voice.speak(shortText(b), lang(b))).put("type", "audio/mpeg");
+            case "POST /api/translate": return new JSONObject().put("text", Voice.translateMessage(shortText(b), lang(b)));
             case "POST /api/buy": return buy(db, b);
             case "GET /api/report": return report(db, q.get("period"), q.get("start"), q.get("end"));
             case "POST /api/report/summary": return summary(db, b);
@@ -148,6 +153,47 @@ public final class LocalApi {
             case "PUT /api/key": return putKey(b);
             case "DELETE /api/key": SecretStore.clear(c); return new JSONObject().put("set", false);
             default: throw new ApiError(404, "Not found");
+        }
+    }
+
+    // ---------- voice and languages ----------
+
+    private static byte[] audio(JSONObject b) throws ApiError {
+        byte[] d = Base64.decode(b.optString("audio_b64", ""), Base64.DEFAULT);
+        if (d.length > Voice.MAX_AUDIO) throw new ApiError(400, "That recording is too long. Keep it under 28 seconds.");
+        if (d.length < 44 || d[0] != 'R' || d[1] != 'I' || d[2] != 'F' || d[3] != 'F') {
+            throw new ApiError(400, "That recording couldn't be read. Try again.");
+        }
+        return d;
+    }
+
+    private static JSONArray currentPeople(JSONObject b) throws ApiError {
+        try {
+            return new JSONArray(b.optString("current", "[]"));
+        } catch (JSONException e) {
+            throw new ApiError(400, "Please check the list of people.");
+        }
+    }
+
+    private static String shortText(JSONObject b) throws ApiError {
+        String s = b.optString("text", "");
+        if (s.trim().isEmpty() || s.length() > 3000) throw new ApiError(400, "Please check the text.");
+        return s;
+    }
+
+    private static String lang(JSONObject b) throws ApiError {
+        String l = b.optString("lang", "en");
+        if (!Voice.LANGS.containsKey(l)) throw new ApiError(400, "Unknown language");
+        return l;
+    }
+
+    /** The overlay shows handwritten lines instantly, so they are translated ahead of time, once per language. */
+    private void translateLinesOnce(String lang) {
+        if (lines(c).has(lang) || Prefs.lines(c, lang) != null || !Voice.LANGS.containsKey(lang)) return;
+        try {
+            Prefs.saveLines(c, lang, Voice.translateLines(lines(c).getJSONObject("en"), lang).toString());
+        } catch (Exception e) {   // offline, for example: English lines until the next try
+            Log.w(Sync.TAG, "translating lines failed: " + e.getClass().getSimpleName());
         }
     }
 
@@ -228,7 +274,7 @@ public final class LocalApi {
     private JSONObject putSettings(Db db, JSONObject b) throws Exception {
         if (b.has("lang")) {
             String lang = b.getString("lang");
-            if (!lang.matches("en|hinglish|kn")) throw new ApiError(400, "Unknown language");
+            if (!Nudges.LANG_NAMES.containsKey(lang)) throw new ApiError(400, "Unknown language");
             db.exec("UPDATE settings SET lang=? WHERE id=1", lang);
         }
         if (b.has("nudges_on")) db.exec("UPDATE settings SET nudges_on=? WHERE id=1", b.getBoolean("nudges_on") ? 1 : 0);
@@ -289,7 +335,9 @@ public final class LocalApi {
             if (amt <= 0 || amt >= 10_000_000_00L || merchant.isEmpty() || merchant.length() > 120) {
                 throw new ApiError(400, "Enter who you paid and how much");
             }
-            if (isDuplicate(db, p)) {
+            // The user can say that a typed payment is a second, separate one.
+            boolean repeat = "manual".equals(source) && p.optBoolean("repeat", false);
+            if (!repeat && isDuplicate(db, p)) {
                 out.duplicates++;
                 continue;
             }
@@ -440,6 +488,14 @@ public final class LocalApi {
     JSONObject langLines(String lang) {
         JSONObject all = lines(c);
         JSONObject l = all.optJSONObject(lang);
+        String saved = l == null ? Prefs.lines(c, lang) : null;
+        if (saved != null) {
+            try {
+                return new JSONObject(saved);
+            } catch (JSONException e) {
+                Log.w(Sync.TAG, "saved lines unreadable");
+            }
+        }
         return l != null ? l : all.optJSONObject("en") != null ? all.optJSONObject("en") : new JSONObject();
     }
 
@@ -508,6 +564,7 @@ public final class LocalApi {
         try {
             JSONObject set = db.settings();
             if (set.optLong("nudges_on", 1) == 1 && Sarvam.hasKey()) {
+                translateLinesOnce(set.optString("lang", "en"));
                 long t = now();
                 JSONObject f = Stats.nudgeFacts(db, t);
                 List<String> kinds = new ArrayList<>();

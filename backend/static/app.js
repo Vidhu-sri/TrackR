@@ -67,6 +67,86 @@ function toast(msg, ms = 3500) {
   clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), ms);
 }
 
+// ---------- languages and voice ----------
+const LANGS = { en: "English", hinglish: "Hinglish", hi: "हिन्दी Hindi", kn: "ಕನ್ನಡ Kannada", ta: "தமிழ் Tamil", te: "తెలుగు Telugu",
+  ml: "മലയാളം Malayalam", mr: "मराठी Marathi", bn: "বাংলা Bengali", gu: "ગુજરાતી Gujarati", pa: "ਪੰਜਾਬੀ Punjabi", od: "ଓଡ଼ିଆ Odia" };
+const langOptions = (sel) => Object.entries(LANGS).map(([k, v]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${v}</option>`).join("");
+let LANG = "en"; // the saved language, from the dashboard
+const CAN_RECORD = !!(window.MediaRecorder && navigator.mediaDevices && window.AudioContext && window.OfflineAudioContext);
+const MAX_REC_S = 28; // Saaras and Dictate take up to 30 s
+
+/** Records until stop() or 28 s, then gives a 16 kHz mono WAV: the same format from every browser. */
+async function record() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const rec = new MediaRecorder(stream), chunks = [];
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const done = new Promise((ok, fail) => {
+    rec.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      try { ok(await toWav(new Blob(chunks))); } catch (_) { fail(new Error("That recording was empty. Try again.")); }
+    };
+  });
+  rec.start();
+  const timer = setTimeout(() => rec.state !== "inactive" && rec.stop(), MAX_REC_S * 1000);
+  return { done, stop: () => { clearTimeout(timer); if (rec.state !== "inactive") rec.stop(); } };
+}
+async function toWav(blob) {
+  const ctx = new AudioContext();
+  const src = await ctx.decodeAudioData(await blob.arrayBuffer()); ctx.close();
+  const off = new OfflineAudioContext(1, Math.ceil(src.duration * 16000), 16000);
+  const node = off.createBufferSource(); node.buffer = src; node.connect(off.destination); node.start();
+  const pcm = (await off.startRendering()).getChannelData(0);
+  const v = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+  const str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, "RIFF"); v.setUint32(4, 36 + pcm.length * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, pcm.length * 2, true);
+  pcm.forEach((x, i) => v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 32767, true));
+  return new Blob([v], { type: "audio/wav" });
+}
+
+/** Sends a recording: as a file to the web server, as base64 through the bridge on the phone. */
+async function sendAudio(path, wav, extra) {
+  if (Android) {
+    const url = await new Promise((ok, fail) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = fail; f.readAsDataURL(wav); });
+    return api(path, { json: { ...extra, audio_b64: url.split(",")[1] } });
+  }
+  const fd = new FormData(); fd.append("file", wav, "speech.wav");
+  Object.entries(extra).forEach(([k, v]) => fd.append(k, v));
+  return api(path, { method: "POST", body: fd });
+}
+
+/** Tap to talk, tap again to stop. `onResult` gets the server's reply. */
+function bindMic(btn, path, onResult, extra = () => ({})) {
+  if (!btn) return;
+  const idle = btn.innerHTML; let rec = null, busy = false;
+  btn.onclick = async () => {
+    if (rec) return rec.stop();
+    if (busy) return;
+    busy = true;
+    try { rec = await record(); }
+    catch (_) { busy = false; return toast("TrackR needs the microphone for this. You can type instead."); }
+    btn.classList.add("rec"); btn.textContent = "■ Stop";
+    try {
+      const wav = await rec.done;
+      rec = null; btn.classList.remove("rec"); btn.disabled = true; btn.innerHTML = `<span class="spin"></span>`;
+      await onResult(await sendAudio(path, wav, extra()));
+    } catch (e) { toast(e.message, 5000); }
+    finally { rec = null; busy = false; btn.classList.remove("rec"); btn.disabled = false; btn.innerHTML = idle; }
+  };
+}
+
+let player = null;
+async function speak(text, lang, btn) {
+  if (player) { player.pause(); player = null; }
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api("/api/speak", { json: { text, lang: lang || LANG } });
+    player = new Audio(`data:${r.type};base64,${r.audio_b64}`); await player.play();
+  } catch (e) { toast(e.name === "NotAllowedError" ? "Tap Listen to hear it" : e.message); }
+  finally { if (btn) btn.disabled = false; }
+}
+
 // ---------- routing ----------
 let tab = "home";
 const views = { home: viewHome, bills: viewBills, chat: viewChat, map: viewMap, more: viewMore };
@@ -95,7 +175,7 @@ function landing() {
       <div class="card">
         <h2>In 2 minutes, try:</h2>
         <ul><li>Read a restaurant bill with Sarvam Document AI</li><li>Split it fairly: veg, non-veg, drinks</li>
-        <li>Ask about your spending in English, हिन्दी or ಕನ್ನಡ</li><li>See the nudge TrackR would show on Zomato</li></ul>
+        <li>Ask about your spending in English or 10 Indian languages${CAN_RECORD ? ", by voice too" : ""}</li><li>See the nudge TrackR would show on Zomato</li></ul>
       </div>
     </section>`;
   $("#demo").onclick = async (e) => {
@@ -108,7 +188,7 @@ function landing() {
 // ---------- HOME ----------
 async function viewHome() {
   const d = await api("/api/dashboard");
-  NAMES = d.category_names;
+  NAMES = d.category_names; LANG = d.settings.lang;
   $("#demo-pill").hidden = !d.settings.is_demo;
   const s = d.status;
   const pct = s.pct ?? 0;
@@ -144,6 +224,12 @@ async function viewHome() {
       : targetSuggest(d)}
     </section>
     ${d.needs_review.length ? `<section class="card"><h2>Quick question</h2><div id="review"></div></section>` : ""}
+    ${CAN_RECORD ? `<section class="card">
+      <h2>Paid in cash? Just say it</h2>
+      <p class="small muted">Cash never sends an SMS. Say "forty rupees for chai" in any language.</p>
+      <button id="cash-mic" class="block" style="margin-top:10px">🎤 Say a cash payment</button>
+      <div id="cash-out"></div>
+    </section>` : ""}
     <section class="card">
       <h2>What TrackR says when you open…</h2>
       <p class="small muted">The phone shows this over the app within 2 seconds. Tap to preview it here.</p>
@@ -185,8 +271,42 @@ async function viewHome() {
   if (d.needs_review.length) renderReview(d.needs_review);
   $$("[data-app]").forEach((b) => (b.onclick = () => previewNudge(b.dataset.app, b.dataset.hour)));
   $("#buy-go").onclick = buy;
+  bindMic($("#cash-mic"), "/api/voice/payment", confirmCash);
   if ($("#go-key")) $("#go-key").onclick = () => go("more");
   if ($("#try-demo")) $("#try-demo").onclick = startDemo;
+}
+
+/** Saves a typed or spoken payment and says what really happened. TrackR skips a second payment with the same amount and
+    name within 2 minutes (it's usually a double tap), so ask before saving a real repeat. Returns true if saved. */
+async function savePayment(p) {
+  const send = (repeat) => api("/api/payments", { json: { source: "manual", payments: [{ ...p, paid_ms: Date.now(), repeat }] } });
+  let r = await send(false);
+  if (!r.added) {
+    if (!confirm(`You already saved ${Rp(p.amount_paise)} for ${p.merchant} a moment ago. Save this as a second payment?`)) {
+      toast("Not saved again. The first one is still there."); return false;
+    }
+    r = await send(true);
+  }
+  if (!r.added) throw new Error("That payment wasn't saved. Please try again.");
+  toast(`${Rp(p.amount_paise)} for ${p.merchant} saved`); return true;
+}
+
+/** Speech can be misheard, so this is a draft: nothing is saved until the user has checked it. */
+function confirmCash(p) {
+  const ask = p.amount === null ? "I couldn't be sure of the amount. Please type it."
+    : p.clear ? "Check the amount before you save." : `You said more than one number. Is ₹${fmt0.format(p.amount)} the full amount?`;
+  $("#cash-out").innerHTML = `<p class="small muted" style="margin-top:10px">Heard: ${esc(p.heard)}</p>
+    <p class="small" id="c-ask"><b>${esc(ask)}</b></p>
+    <div class="grid2"><div><label for="c-to">Paid for</label><input id="c-to" maxlength="120" value="${esc(p.merchant)}"></div>
+      <div><label for="c-amt">Amount (₹)</label><input id="c-amt" type="number" inputmode="decimal" min="1" value="${p.amount ?? ""}" class="${p.clear ? "" : "doubt"}" aria-describedby="c-ask"></div></div>
+    <button id="c-save" class="primary block" style="margin-top:10px">Save payment</button>`;
+  $("#c-save").onclick = async (e) => {
+    const merchant = $("#c-to").value.trim(), amount = Math.round(parseFloat($("#c-amt").value) * 100);
+    if (!merchant || !(amount > 0)) return toast("Check what it was for and the amount");
+    const btn = e.target; btn.disabled = true;
+    try { await savePayment({ amount_paise: amount, merchant, is_online: false }); go("home"); }
+    catch (err) { toast(err.message); btn.disabled = false; }
+  };
 }
 
 function targetSuggest(d) {
@@ -235,12 +355,14 @@ async function previewNudge(app, hour) {
   try {
     const n = await api("/api/nudge/preview", { json: { app, hour: hour !== undefined ? +hour : null } });
     box.innerHTML = `<div class="nudge ${n.strength}">
-      <div class="app">${esc(APP_NAMES[app] || app)} · ${n.source === "ai" ? "written by Sarvam 105B, picked by Prism" : n.moment === "budget" ? "budget line" : "backup line"} · ${esc(n.strength)}</div>
+      <div class="app">${esc(APP_NAMES[app] || app)} · ${n.source === "ai" ? `written by ${n.writer || "Sarvam 105B"}, picked by Prism` : n.moment === "budget" ? "budget line" : "backup line"} · ${esc(n.strength)}</div>
       <p class="line">${esc(n.line)}</p>
+      <button class="ghost" id="hear-nudge">🔊 Hear it</button>
       <div class="grid2"><div class="stat"><div class="k">Spent this week</div><div class="v">${esc(n.spent_week)}</div></div>
         <div class="stat"><div class="k">Left till Sunday</div><div class="v">${esc(n.left_till_sunday || "—")}</div></div></div>
       <p class="small muted">${esc(n.scope)}${n.error ? " · " + esc(n.error) : ""}</p>
       <div class="grid2" style="margin-top:10px"><button data-act="continue">Continue</button><button class="primary" data-act="not_today">Not today</button></div></div>`;
+    if ($("#hear-nudge")) $("#hear-nudge").onclick = (e) => speak(n.line, LANG, e.currentTarget);
     $$("[data-act]", box).forEach((b) => (b.onclick = async () => {
       const r = await api("/api/nudge/event", { json: { line: n.line, moment: n.moment, app, action: b.dataset.act } });
       box.hidden = true;
@@ -369,6 +491,8 @@ function renderBill() {
     <div id="b-match"></div>
     ${b.id ? `<section class="card" id="split-card"><h2>Split it fairly</h2>
       <p class="small muted">Each item is shared only by the people it applies to. Tax, fees, tip and discount follow what each person had; alcohol tax goes only to drinkers.</p>
+      ${CAN_RECORD ? `<button id="p-mic" class="block" style="margin:10px 0 4px">🎤 Say who had what</button>
+        <p class="small muted" id="p-heard">Try "Rahul is veg, Priya didn't drink", in any language.</p>` : ""}
       <div id="people"></div><button id="p-add" class="ghost">+ Add person</button>
       <button id="split-go" class="primary block" style="margin-top:8px">Split the bill</button><div id="split-out"></div></section>` : ""}`;
 
@@ -392,6 +516,8 @@ function renderBill() {
     renderPeople(people);
     $("#p-add").onclick = () => { const ps = collectPeople(); ps.push({ name: `Friend ${ps.length}`, nonveg: true, drinks: false }); renderPeople(ps); };
     $("#split-go").onclick = doSplit;
+    bindMic($("#p-mic"), "/api/voice/people", (r) => { renderPeople(r.people); $("#p-heard").textContent = `Heard: ${r.heard}. Check it below, then split.`; },
+      () => ({ current: JSON.stringify(collectPeople()) }));
   }
 }
 
@@ -428,10 +554,10 @@ async function saveBill() {
 
 function renderPeople(ps) {
   $("#people").innerHTML = ps.map((p, i) => `<div class="row wrap person" style="margin:8px 0">
-    <input data-p="name" value="${esc(p.name)}" style="flex:1;min-width:120px" aria-label="Name">
+    <input data-p="name" value="${esc(p.name)}" style="flex:1;min-width:84px;width:84px" aria-label="Name">
     <button class="chip ${p.nonveg ? "on" : ""}" data-p="nonveg">Non-veg</button>
     <button class="chip ${p.drinks ? "on" : ""}" data-p="drinks">Drinks</button>
-    ${ps.length > 1 ? `<button class="ghost" data-rm="${i}" aria-label="Remove person">✕</button>` : ""}</div>`).join("");
+    ${ps.length > 1 ? `<button class="ghost" data-rm="${i}" aria-label="Remove person" style="padding:4px">✕</button>` : ""}</div>`).join("");
   $$("#people .chip").forEach((c) => (c.onclick = () => c.classList.toggle("on")));
   $$("#people [data-rm]").forEach((x) => (x.onclick = () => { const a = collectPeople(); a.splice(+x.dataset.rm, 1); renderPeople(a); }));
 }
@@ -450,8 +576,15 @@ async function doSplit() {
       <div class="sub">items ${Rp(s.items)} · tax ${Rp(s.food_tax + s.alcohol_tax)} · fees+tip ${Rp(s.fees + s.tip)}${s.discount ? ` · discount ${Rp(s.discount)}` : ""}</div></span>
       <span class="amt big">${Rp(s.total)}</span></li>`).join("")}
       <li><span class="muted">Total</span><span class="amt">${Rp(r.grand_total)}</span></li></ul>
-      <label>WhatsApp message</label><textarea id="wa">${esc(r.message)}</textarea>
+      <label for="wa">WhatsApp message</label><textarea id="wa">${esc(r.message)}</textarea>
+      <label for="wa-lang">Send it in</label><select id="wa-lang">${langOptions("en")}</select>
       <div class="grid2" style="margin-top:8px"><button id="wa-copy">Copy</button><button id="wa-send" class="primary">Send on WhatsApp</button></div>`;
+    if ($("#wa-lang")) $("#wa-lang").onchange = async (e) => {
+      const sel = e.target; sel.disabled = true;
+      try { $("#wa").value = (await api("/api/translate", { json: { text: r.message, lang: sel.value } })).text; }
+      catch (err) { toast(err.message); sel.value = "en"; $("#wa").value = r.message; }
+      sel.disabled = false;
+    };
     $("#wa-copy").onclick = async () => { await navigator.clipboard.writeText($("#wa").value); toast("Copied"); };
     $("#wa-send").onclick = () => {
       const text = $("#wa").value;
@@ -464,30 +597,35 @@ async function doSplit() {
 const chatLog = [];
 async function viewChat() {
   $("#view").innerHTML = `<h1>Ask TrackR</h1>
-    <p class="small muted">Sarvam 105B answers from your own payments using read-only tools. Write in any language.</p>
+    <p class="small muted">Sarvam 105B answers from your own payments using read-only tools. Write${CAN_RECORD ? " or speak" : ""} in English or 10 Indian languages.</p>
     <div class="chat" id="chat"></div>
     <div class="chips" id="sugg" style="margin:10px 0">
-      ${["How much did I spend on food delivery this week?", "इस महीने और पिछले महीने की तुलना करो", "ಕೊನೆಯ ಬಿಲ್‌ನಲ್ಲಿ ಏನೇನು ಇತ್ತು?", "Show my last 5 Zomato orders"]
+      ${["How much did I spend on food delivery this week?", "इस महीने और पिछले महीने की तुलना करो", "ಕೊನೆಯ ಬಿಲ್‌ನಲ್ಲಿ ಏನೇನು ಇತ್ತು?", "இந்த மாதம் எவ்வளவு செலவு செய்தேன்?"]
         .map((q) => `<button class="chip">${esc(q)}</button>`).join("")}</div>
     <form class="composer" id="chat-form"><input id="chat-in" placeholder="Ask about your spending" maxlength="500" autocomplete="off">
+      ${CAN_RECORD ? `<button type="button" id="chat-mic" aria-label="Ask by voice">🎤</button>` : ""}
       <button class="primary" aria-label="Send">Send</button></form>`;
   renderChat();
   $$("#sugg .chip").forEach((c) => (c.onclick = () => ask(c.textContent)));
+  bindMic($("#chat-mic"), "/api/voice/ask", (r) => ask(r.text, r.lang));
   $("#chat-form").onsubmit = (e) => { e.preventDefault(); const v = $("#chat-in").value.trim(); if (v) ask(v); };
 }
 function renderChat(thinking) {
   const el = $("#chat"); if (!el) return;
-  el.innerHTML = chatLog.map((m) => `<div class="msg ${m.role === "user" ? "user" : "bot"}">${esc(m.content)}${m.tools && m.tools.length ? `<div class="tools">used ${esc([...new Set(m.tools)].join(", "))}</div>` : ""}</div>`).join("")
+  el.innerHTML = chatLog.map((m, i) => `<div class="msg ${m.role === "user" ? "user" : "bot"}">${esc(m.content)}${m.tools && m.tools.length ? `<div class="tools">used ${esc([...new Set(m.tools)].join(", "))}</div>` : ""}${m.role !== "user" && !m.failed ? `<button class="ghost listen" data-say="${i}">🔊 Listen</button>` : ""}</div>`).join("")
     + (thinking ? `<div class="msg bot"><span class="spin"></span></div>` : "");
+  $$("[data-say]", el).forEach((b) => (b.onclick = () => speak(chatLog[+b.dataset.say].content, chatLog[+b.dataset.say].lang, b)));
   window.scrollTo(0, document.body.scrollHeight);
 }
-async function ask(q) {
+/** `spoken`: the language of a voice question. The answer is then read aloud too. */
+async function ask(q, spoken) {
   $("#chat-in").value = ""; $("#sugg").hidden = true;
   chatLog.push({ role: "user", content: q }); renderChat(true);
   try {
-    const r = await api("/api/chat", { json: { messages: chatLog.map(({ role, content }) => ({ role, content })) } });
-    chatLog.push({ role: "assistant", content: r.reply || "(no reply)", tools: r.tools_used });
-  } catch (e) { chatLog.push({ role: "assistant", content: e.message }); }
+    const r = await api("/api/chat", { json: { messages: chatLog.slice(-20).map(({ role, content }) => ({ role, content })) } });
+    chatLog.push({ role: "assistant", content: r.reply || "(no reply)", tools: r.tools_used, lang: spoken });
+    if (spoken && r.reply) speak(r.reply, spoken);
+  } catch (e) { chatLog.push({ role: "assistant", content: e.message, failed: true }); }
   renderChat();
 }
 
@@ -704,8 +842,8 @@ async function viewMore() {
   const ct = Object.fromEntries(d.category_targets.map((c) => [c.category, c.target]));
   $("#view").innerHTML = `<h1>Settings</h1>
     <section class="card"><h2>Nudges</h2>
-      <label for="lang">Nudge language</label>
-      <select id="lang"><option value="en">English</option><option value="hinglish">Hinglish</option><option value="kn">ಕನ್ನಡ Kannada</option></select>
+      <label for="lang">Language for nudges</label>
+      <select id="lang">${langOptions(d.settings.lang)}</select>
       <label class="row" style="color:var(--ink);margin-top:14px"><input type="checkbox" id="nudges_on" style="width:auto;min-height:0"> Show a nudge when I open Zomato, Swiggy or Blinkit${Android ? ", or a UPI app like Google Pay" : ""}</label>
       <label class="row" style="color:var(--ink)"><input type="checkbox" id="notify_on" style="width:auto;min-height:0"> One reminder a day, 20 minutes before I usually order</label>
     </section>
@@ -741,12 +879,13 @@ async function viewMore() {
       ${d.settings.is_demo ? `<button id="exit" class="block" style="margin-top:10px">Leave the demo</button>`
         : Android ? `<button id="try-demo2" class="block" style="margin-top:10px">Try with demo data</button>` : ""}
     </section>
-    <p class="small muted" style="text-align:center">Labels by Sarvam Prism · words by Sarvam 105B · bills by Sarvam Document AI</p>`;
+    <p class="small muted" style="text-align:center">Labels by Sarvam Prism · words by Sarvam 105B · bills by Sarvam Document AI · voice by Saaras, Dictate and Bulbul · translation by Mayura</p>`;
 
   $("#lang").value = d.settings.lang;
   $("#nudges_on").checked = d.settings.nudges_on; $("#notify_on").checked = d.settings.notify_on;
   const saveSet = async () => {
     await api("/api/settings", { method: "PUT", json: { lang: $("#lang").value, nudges_on: $("#nudges_on").checked, notify_on: $("#notify_on").checked } });
+    LANG = $("#lang").value;
     if (Android) Android.refreshPack(); toast("Saved");
   };
   ["#lang", "#nudges_on", "#notify_on"].forEach((s) => ($(s).onchange = saveSet));
@@ -759,8 +898,8 @@ async function viewMore() {
   $("#m-add").onclick = async () => {
     const merchant = $("#m-merchant").value.trim(), amt = parseFloat($("#m-amt").value);
     if (!merchant || !(amt > 0)) return toast("Enter who you paid and how much");
-    await api("/api/payments", { json: { source: "manual", payments: [{ merchant, amount_paise: Math.round(amt * 100), paid_ms: Date.now(), category: $("#m-cat").value }] } });
-    toast("Payment added"); viewMore();
+    try { await savePayment({ merchant, amount_paise: Math.round(amt * 100), category: $("#m-cat").value }); viewMore(); }
+    catch (e) { toast(e.message); }
   };
   if ($("#perm")) $("#perm").onclick = () => Android.openPermissions();
   if ($("#key-in")) bindKey();

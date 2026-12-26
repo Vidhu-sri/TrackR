@@ -1,19 +1,21 @@
-"""Creative nudges: sarvam-105b writes 5 lines from code-computed facts, Prism picks the best and its strength.
+"""Creative nudges: sarvam-105b and gemma4 (Token Factory) each write lines from code-computed facts, then Prism
+picks the best one and its strength without knowing who wrote it.
 
 Every number in an AI line is checked against the facts; any mismatch falls back to a handwritten line.
 """
 import json
 import re
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from datetime import timedelta
 from pathlib import Path
 
-from . import sarvam
+from . import langs, sarvam
 from .money import rupees, to_ms
 
 MOMENTS = ["order_again", "late_night", "grocery_run", "near_limit", "good_streak"]
-LANG_NAMES = {"en": "English", "hinglish": "Hinglish (Hindi in Roman letters mixed with English)",
-              "kn": "Kannada (Kannada script)"}
+LANG_NAMES = {k: v["name"] for k, v in langs.LANGS.items()}
 BACKUP = json.loads(Path(__file__).with_name("nudge_lines.json").read_text(encoding="utf-8"))
 BACKUP.pop("_doc", None)
 NO_REPEAT_DAYS = 14
@@ -74,6 +76,14 @@ def backup_lines(lang: str, moment: str, f: dict, time_str=None) -> list[str]:
         if all(vals.get(k) for k in keys):
             out.append(tpl.format(**{k: vals[k] for k in keys}))
     return out
+
+
+def localise(line: str, lang: str) -> str:
+    """Handwritten lines exist in English, Hinglish and Kannada. For the rest, translate the English one."""
+    if lang in BACKUP:
+        return line
+    from .voice import translate_or_same
+    return translate_or_same(line, lang)
 
 
 def allowed_numbers(f: dict) -> set[str]:
@@ -180,17 +190,36 @@ It's 12:40 am. Are you hungry, or just awake?
 3 days, zero orders. Your bank balance is blushing."""
 
 
-def write_candidates(f: dict, moment: str, lang: str) -> list[str]:
+def write_candidates(f: dict, moment: str, lang: str, model=sarvam.CHAT_MODEL) -> list[str]:
     prompt = (f"Language: {LANG_NAMES.get(lang, 'English')}\nMoment: {moment.replace('_', ' ')}\n"
               f"Facts: {json.dumps(facts_for_prompt(f, moment), ensure_ascii=False)}\n\n{EXAMPLES}\n\n"
               "Write the 5 lines now.")
-    text = sarvam.chat_text(prompt, system=SYSTEM, max_tokens=1200)
+    text = sarvam.chat_text(prompt, system=SYSTEM, max_tokens=1200, model=model)
     lines = []
     for raw in text.splitlines():
         s = re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", raw).strip().strip('"“”')
         if s:
             lines.append(s)
     return lines[:5]
+
+
+WRITERS = {sarvam.CHAT_MODEL: "Sarvam 105B", sarvam.SECOND_WRITER: "Gemma 4 on Sarvam Token Factory"}
+
+
+def two_writers(f: dict, moment: str, lang: str) -> dict[str, str]:
+    """{line: writer}. Both write at the same time (copy_context keeps the visitor's call budget). One failing is fine; both failing raises."""
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        jobs = [(m, ex.submit(copy_context().run, write_candidates, f, moment, lang, m)) for m in WRITERS]
+        out, error = {}, None
+        for model, job in jobs:
+            try:
+                for s in job.result():
+                    out.setdefault(s, WRITERS[model])
+            except sarvam.SarvamError as e:
+                error = error or e
+    if not out and error:
+        raise error
+    return out
 
 
 def screen(lines: list[str], f: dict, recent: set[str]) -> list[str]:
@@ -235,16 +264,18 @@ def generate(con, device, f: dict, moment: str, lang: str, now) -> dict:
     f = {**f, "_moment": moment}
     error = None
     try:
-        cands = screen(write_candidates(f, moment, lang), f, recent)
+        written = two_writers(f, moment, lang)
+        cands = screen(list(written), f, recent)
         if cands:
             picked = choose(cands, f, moment)
             if picked:
-                return {"moment": moment, "line": picked[0], "strength": picked[1], "source": "ai"}
+                return {"moment": moment, "line": picked[0], "strength": picked[1], "source": "ai",
+                        "writer": written[picked[0]]}
         error = "No AI line passed the checks"
     except sarvam.SarvamError as e:
         error = str(e)
     lines = [s for s in backup_lines(lang, moment, f, None) if norm_line(s) not in recent] \
         or backup_lines(lang, moment, f, None)
     strength = "strong" if moment == "near_limit" else "gentle"
-    return {"moment": moment, "line": lines[0] if lines else None, "strength": strength, "source": "backup",
+    return {"moment": moment, "line": localise(lines[0], lang) if lines else None, "strength": strength, "source": "backup",
             "error": error}
