@@ -153,7 +153,7 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 # open http://localhost:8000 and tap "Try the demo"
 ```
 
-Tests: `cd backend && python -m pytest -q` (75 tests: month start, target limits, split maths, map totals,
+Tests: `cd backend && python -m pytest -q` (82 tests: month start, target limits, split maths, map totals,
 nudge number checks, voice and translation checks, and API behaviour with Sarvam switched off).
 
 `python check_voice.py` makes one real call to each voice and language product and prints what failed, if anything.
@@ -180,6 +180,7 @@ a temporary disk resets it on a redeploy or restart. For a hard ceiling, use a S
 5. **Fair split**: each item is shared only by the people it applies to; food tax, fees, tip and discount are split in proportion to
    what each person had; alcohol tax goes to drinkers only. Paise-exact. Set who had what by tapping, or just say it, then send
    the WhatsApp message in your friend's language.
+   **Only your share counts:** you paid ₹4,800, but if ₹400 was yours, your spending goes up by ₹400. One tap counts it all instead.
 6. **Targets and dashboard**: weekly limit = what's left ÷ days left × 7 (fewer near month end); safe-per-day;
    month-end forecast; 80% and 100% alerts; a suggested target from past spending (you decide); categories, top merchants,
    impulse spending, and money saved by "Not today". **Should I buy this?** gives Prism's verdict plus two sentences from 105B.

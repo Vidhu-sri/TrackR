@@ -164,7 +164,7 @@ def is_duplicate(con, dev, p: PaymentIn) -> bool:
     if p.ref_no:
         return con.execute("SELECT 1 FROM payments WHERE device=? AND ref_no=?", (dev, p.ref_no)).fetchone() is not None
     # No reference number: same amount and merchant within 2 minutes is the same payment.
-    return con.execute("SELECT 1 FROM payments WHERE device=? AND amount=? AND LOWER(merchant)=LOWER(?) "
+    return con.execute("SELECT 1 FROM payments WHERE device=? AND COALESCE(paid_total, amount)=? AND LOWER(merchant)=LOWER(?) "
                        "AND ABS(paid_ms-?)<120000", (dev, p.amount_paise, p.merchant, p.paid_ms)).fetchone() is not None
 
 
@@ -522,6 +522,8 @@ def _save_bill(con, dev, bid, e: BillEdit):
                    food_tax=?, alcohol_tax=?, tip=?, grand_total=?, doubtful_json=?, error=NULL WHERE id=?""",
                 (e.merchant, e.bill_date, e.discount, e.delivery_fee, e.other_fees, e.food_tax, e.alcohol_tax, e.tip,
                  e.grand_total, json.dumps(chk["doubtful"]), bid))
+    bills.count_full(con, dev, bid)  # the bill changed, so an earlier split no longer holds
+    con.execute("DELETE FROM splits WHERE bill_id=? AND device=?", (bid, dev))
 
 
 @app.put("/api/bills/{bid}")
@@ -553,8 +555,10 @@ def match_bill(bid: int, m: MatchIn, dev: str = Depends(device)):
         if m.payment_id and not con.execute("SELECT 1 FROM payments WHERE id=? AND device=?",
                                             (m.payment_id, dev)).fetchone():
             raise HTTPException(404, "Payment not found")
+        bills.count_full(con, dev, bid)
         con.execute("UPDATE bills SET payment_id=? WHERE id=? AND device=?", (m.payment_id, bid, dev))
-        return bills.load(con, dev, bid)
+        counted = bills.count_my_share(con, dev, bid)
+        return {**(bills.load(con, dev, bid) or {}), "counted": counted}
 
 
 class Person(BaseModel):
@@ -579,7 +583,22 @@ def split(bid: int, body: SplitIn, dev: str = Depends(device)):
         res["message"] = whatsapp_message(b["merchant"], res, rupees)
         con.execute("INSERT INTO splits(bill_id, device, people_json, result_json, created_ms) VALUES (?,?,?,?,?)",
                     (bid, dev, json.dumps(people), json.dumps(res), db.now_ms()))
+        res["counted"] = bills.count_my_share(con, dev, bid)
     return res
+
+
+class CountIn(BaseModel):
+    mine: bool
+
+
+@app.post("/api/bills/{bid}/count")
+def count_bill(bid: int, body: CountIn, dev: str = Depends(device)):
+    """Count only your share of a split payment, or all of it (when nobody is paying you back)."""
+    with db.tx() as con:
+        if body.mine:
+            return {"counted": bills.count_my_share(con, dev, bid)}
+        bills.count_full(con, dev, bid)
+    return {"counted": None}
 
 
 # ---------- chat ----------

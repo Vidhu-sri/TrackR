@@ -81,6 +81,21 @@ public final class Split {
     }
 
     /**
+     * What "Me" really spent out of a payment, or null when nobody is called Me. If the payment differs a little from
+     * the bill (a tip, a round-off), the difference is shared in proportion.
+     */
+    static Long myShare(JSONArray shares, long paid, long grand) {
+        if (grand <= 0) return null;
+        for (int i = 0; i < shares.length(); i++) {
+            JSONObject s = shares.optJSONObject(i);
+            if (!"me".equalsIgnoreCase(s.optString("name", "").trim())) continue;
+            long mine = Math.floorDiv(2 * paid * s.optLong("total") + grand, 2 * grand);   // nearest paisa
+            return Math.max(0, Math.min(paid, mine));
+        }
+        return null;
+    }
+
+    /**
      * people: [{name, nonveg, drinks}]; items: [{name, line_total, label}] (paise);
      * bill: discount, delivery_fee, other_fees, food_tax, alcohol_tax, tip, grand_total (paise).
      */

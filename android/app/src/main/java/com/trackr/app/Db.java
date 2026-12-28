@@ -23,7 +23,7 @@ public final class Db extends SQLiteOpenHelper {
                     + "monthly_target INTEGER, nudges_on INTEGER NOT NULL DEFAULT 1, notify_on INTEGER NOT NULL DEFAULT 1)",
             "INSERT INTO settings(id) VALUES (1)",
             "CREATE TABLE category_targets (category TEXT PRIMARY KEY, target INTEGER NOT NULL)",
-            "CREATE TABLE payments (id INTEGER PRIMARY KEY AUTOINCREMENT, amount INTEGER NOT NULL, merchant TEXT NOT NULL, "
+            "CREATE TABLE payments (id INTEGER PRIMARY KEY AUTOINCREMENT, amount INTEGER NOT NULL, paid_total INTEGER, merchant TEXT NOT NULL, "
                     + "upi_id TEXT, ref_no TEXT, paid_ms INTEGER NOT NULL, category TEXT, category_prob REAL, "
                     + "needs_review INTEGER NOT NULL DEFAULT 0, is_online INTEGER, impulse REAL, lat REAL, lon REAL, "
                     + "place TEXT, source TEXT NOT NULL DEFAULT 'sms', created_ms INTEGER NOT NULL)",
@@ -53,7 +53,7 @@ public final class Db extends SQLiteOpenHelper {
     public final boolean isDemo;
 
     private Db(Context c, String name, boolean isDemo) {
-        super(c.getApplicationContext(), name, null, 1);
+        super(c.getApplicationContext(), name, null, 2);
         this.isDemo = isDemo;
     }
 
@@ -80,7 +80,8 @@ public final class Db extends SQLiteOpenHelper {
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldV, int newV) {
-        // version 1 only
+        // Version 2: `amount` is what counts as your spending; `paid_total` is what you really paid, once a bill is split.
+        if (oldV < 2) db.execSQL("ALTER TABLE payments ADD COLUMN paid_total INTEGER");
     }
 
     public static long now() {

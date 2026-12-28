@@ -501,7 +501,7 @@ function renderBill() {
     $("#b-match").innerHTML = `<section class="card"><h2>Is this the payment?</h2>
       <p><b>${R(p.amount)}</b> to <b>${esc(p.merchant)}</b> on ${when(p.paid_ms)}</p>
       <div class="grid2"><button id="m-no">No</button><button id="m-yes" class="primary">Yes, that's it</button></div></section>`;
-    $("#m-yes").onclick = async () => { bill = { ...bill, ...(await api(`/api/bills/${b.id}/match`, { json: { payment_id: p.id } })) }; toast("Bill linked to the payment"); $("#b-match").innerHTML = ""; };
+    $("#m-yes").onclick = async () => { bill = { ...bill, ...(await api(`/api/bills/${b.id}/match`, { json: { payment_id: p.id } })) }; toast("Bill linked to the payment"); $("#b-match").innerHTML = ""; showCounted(bill.counted); };
     $("#m-no").onclick = () => ($("#b-match").innerHTML = "");
   } else if (b.payment_id) {
     $("#b-match").innerHTML = `<div class="banner good">Linked to your payment ✓</div>`;
@@ -566,6 +566,22 @@ function collectPeople() {
     nonveg: $("[data-p=nonveg]", el).classList.contains("on"), drinks: $("[data-p=drinks]", el).classList.contains("on") }));
 }
 
+/** Says what this payment adds to your spending now, and lets you change it. */
+function showCounted(c, full = false) {
+  const el = $("#counted"); if (!el) return;
+  if (!c && !full) {
+    el.innerHTML = `<p class="small muted">${bill.payment_id ? 'Name yourself "Me" and split again, and TrackR will count only your share.' : "Link this bill to a payment and TrackR will count only your share as spending."}</p>`;
+    return;
+  }
+  el.innerHTML = full ? `<div class="banner">Counting the full payment as your spending. <button class="ghost" id="cnt">Count only my share</button></div>`
+    : `<div class="banner good">You paid <b>${Rp(c.paid)}</b>, but only <b>${Rp(c.mine)}</b> counts as your spending. ${Rp(c.paid - c.mine)} is for your friends to pay back.
+      <button class="ghost" id="cnt">Count all of it instead</button></div>`;
+  $("#cnt").onclick = async () => {
+    try { const r = await api(`/api/bills/${bill.id}/count`, { json: { mine: full } }); showCounted(r.counted, !full); }
+    catch (e) { toast(e.message); }
+  };
+}
+
 async function doSplit() {
   const people = collectPeople();
   localStorage.setItem("trackr_people", JSON.stringify(people));
@@ -576,9 +592,11 @@ async function doSplit() {
       <div class="sub">items ${Rp(s.items)} · tax ${Rp(s.food_tax + s.alcohol_tax)} · fees+tip ${Rp(s.fees + s.tip)}${s.discount ? ` · discount ${Rp(s.discount)}` : ""}</div></span>
       <span class="amt big">${Rp(s.total)}</span></li>`).join("")}
       <li><span class="muted">Total</span><span class="amt">${Rp(r.grand_total)}</span></li></ul>
+      <div id="counted"></div>
       <label for="wa">WhatsApp message</label><textarea id="wa">${esc(r.message)}</textarea>
       <label for="wa-lang">Send it in</label><select id="wa-lang">${langOptions("en")}</select>
       <div class="grid2" style="margin-top:8px"><button id="wa-copy">Copy</button><button id="wa-send" class="primary">Send on WhatsApp</button></div>`;
+    showCounted(r.counted);
     if ($("#wa-lang")) $("#wa-lang").onchange = async (e) => {
       const sel = e.target; sel.disabled = true;
       try { $("#wa").value = (await api("/api/translate", { json: { text: r.message, lang: sel.value } })).text; }
@@ -871,7 +889,7 @@ async function viewMore() {
       <ul class="list">${pays.payments.slice(0, 40).map((p) => `<li><span>${esc(p.merchant)}<div class="sub">${when(p.paid_ms)} ·
         <select data-pid="${p.id}" style="min-height:32px;padding:2px 6px;width:auto;font-size:13px">${Object.entries(NAMES).map(([k, v]) =>
         `<option value="${k}" ${k === p.category ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>
-        ${p.is_online ? "· online" : ""}</div></span><span class="amt">${R(p.amount)}</span></li>`).join("")}</ul>
+        ${p.is_online ? "· online" : ""}${p.paid_total ? ` · your share of ${R(p.paid_total)}` : ""}</div></span><span class="amt">${R(p.amount)}</span></li>`).join("")}</ul>
     </section>
     <section class="card"><h2>Your data</h2>
       <p class="small muted">TrackR stores only amount, merchant, time, reference number and (if you allow) location${Android ? ", on this phone" : ""}. Never your SMS text.</p>

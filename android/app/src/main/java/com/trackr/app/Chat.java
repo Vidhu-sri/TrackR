@@ -78,8 +78,12 @@ public final class Chat {
                 f.setTimeZone(Money.IST);
                 JSONArray out = new JSONArray();
                 for (JSONObject p : Stats.payments(db, rg.start, rg.end, cat(args), args.optString("merchant", null), lim)) {
-                    out.put(new JSONObject().put("merchant", p.optString("merchant")).put("amount", r(p.optLong("amount")))
-                            .put("category", p.opt("category")).put("when", f.format(new Date(p.optLong("paid_ms")))));
+                    JSONObject row = new JSONObject().put("merchant", p.optString("merchant")).put("amount", r(p.optLong("amount")))
+                            .put("category", p.opt("category")).put("when", f.format(new Date(p.optLong("paid_ms"))));
+                    if (!p.isNull("paid_total")) {
+                        row.put("paid_in_full", r(p.optLong("paid_total"))).put("note", "bill was split; amount is the user's own share");
+                    }
+                    out.put(row);
                 }
                 return new JSONObject().put("period", rg.label).put("payments", out);
             }

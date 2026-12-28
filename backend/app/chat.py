@@ -63,7 +63,9 @@ def run_tool(con, device, now, name, args) -> dict:
         rows = stats.payments(con, device, s, e, cat, args.get("merchant"), lim)
         return {"period": label, "payments": [
             {"merchant": p["merchant"], "amount": f"₹{rupees(p['amount'])}", "category": p["category"],
-             "when": to_ist(p["paid_ms"]).strftime("%d %b %I:%M %p")} for p in rows]}
+             "when": to_ist(p["paid_ms"]).strftime("%d %b %I:%M %p"),
+             **({"paid_in_full": f"₹{rupees(p['paid_total'])}", "note": "bill was split; amount is the user's own share"}
+                if p["paid_total"] else {})} for p in rows]}
     if name == "compare_periods":
         out = {}
         for key in ("period_a", "period_b"):

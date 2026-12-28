@@ -135,4 +135,13 @@ public class SplitTest {
     @Test(expected = IllegalArgumentException.class) public void needsPeople() throws Exception {
         Split.splitBill(new JSONArray(), items(), bill());
     }
+
+    @Test public void onlyMyShareOfThePaymentCounts() throws Exception {
+        JSONArray s = new JSONArray().put(new JSONObject().put("name", " me ").put("total", 40000L))
+                .put(new JSONObject().put("name", "A").put("total", 440000L));
+        assertEquals(Long.valueOf(40000), Split.myShare(s, 480000, 480000));
+        assertEquals(Long.valueOf(44000), Split.myShare(s, 528000, 480000));   // a tip on top is shared too
+        assertEquals(null, Split.myShare(new JSONArray().put(new JSONObject().put("name", "A").put("total", 1L)), 1, 1));
+        assertEquals(null, Split.myShare(s, 480000, 0));
+    }
 }

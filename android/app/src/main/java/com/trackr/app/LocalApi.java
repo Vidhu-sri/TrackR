@@ -67,7 +67,7 @@ public final class LocalApi {
 
     // ---------- routing ----------
 
-    private static final Pattern ID = Pattern.compile("^/api/(payments|bills)/(\\d+)(/match|/split)?$");
+    private static final Pattern ID = Pattern.compile("^/api/(payments|bills)/(\\d+)(/match|/split|/count)?$");
 
     public Response handle(String method, String pathAndQuery, String bodyText) {
         String path = pathAndQuery;
@@ -122,6 +122,7 @@ public final class LocalApi {
                 if (sub == null && "PUT".equals(m)) return saveBill(db, n, b);
                 if ("/match".equals(sub) && "POST".equals(m)) return matchBill(db, n, b);
                 if ("/split".equals(sub) && "POST".equals(m)) return split(db, n, b);
+                if ("/count".equals(sub) && "POST".equals(m)) return count(db, n, b);
             }
         }
         switch (m + " " + path) {
@@ -311,7 +312,7 @@ public final class LocalApi {
         String ref = p.isNull("ref_no") ? null : p.optString("ref_no", null);
         if (ref != null && !ref.isEmpty()) return db.one("SELECT 1 FROM payments WHERE ref_no=?", ref) != null;
         // No reference number: same amount and merchant within 2 minutes is the same payment.
-        return db.one("SELECT 1 FROM payments WHERE amount=? AND LOWER(merchant)=LOWER(?) AND ABS(paid_ms-?)<120000",
+        return db.one("SELECT 1 FROM payments WHERE COALESCE(paid_total, amount)=? AND LOWER(merchant)=LOWER(?) AND ABS(paid_ms-?)<120000",
                 p.optLong("amount_paise"), p.optString("merchant"), p.optLong("paid_ms")) != null;
     }
 
@@ -779,6 +780,8 @@ public final class LocalApi {
                 merchant, date, bill.getLong("discount"), bill.getLong("delivery_fee"), bill.getLong("other_fees"),
                 bill.getLong("food_tax"), bill.getLong("alcohol_tax"), bill.getLong("tip"), grand,
                 chk.getJSONArray("doubtful").toString(), bid);
+        Bills.countFull(db, bid);   // the bill changed, so an earlier split no longer holds
+        db.exec("DELETE FROM splits WHERE bill_id=?", bid);
     }
 
     private JSONObject saveBill(Db db, long bid, JSONObject e) throws Exception {
@@ -801,8 +804,11 @@ public final class LocalApi {
     private JSONObject matchBill(Db db, long bid, JSONObject m) throws Exception {
         Long pid = m.isNull("payment_id") || !m.has("payment_id") ? null : m.getLong("payment_id");
         if (pid != null && db.one("SELECT 1 FROM payments WHERE id=?", pid) == null) throw new ApiError(404, "Payment not found");
+        Bills.countFull(db, bid);
         db.exec("UPDATE bills SET payment_id=? WHERE id=?", pid, bid);
-        return Bills.load(db, bid);
+        JSONObject counted = Bills.countMyShare(db, bid), out = Bills.load(db, bid);
+        if (out == null) throw new ApiError(404, "Bill not found");
+        return out.put("counted", counted == null ? JSONObject.NULL : counted);
     }
 
     private JSONObject split(Db db, long bid, JSONObject body) throws Exception {
@@ -823,7 +829,16 @@ public final class LocalApi {
         res.put("message", Split.whatsappMessage(b.isNull("merchant") ? null : b.optString("merchant"), res));
         db.exec("INSERT INTO splits(bill_id, people_json, result_json, created_ms) VALUES (?,?,?,?)",
                 bid, people.toString(), res.toString(), now());
-        return res;
+        JSONObject counted = Bills.countMyShare(db, bid);
+        return res.put("counted", counted == null ? JSONObject.NULL : counted);
+    }
+
+    /** Count only your share of a split payment, or all of it (when nobody is paying you back). */
+    private JSONObject count(Db db, long bid, JSONObject b) throws Exception {
+        JSONObject counted = null;
+        if (b.optBoolean("mine", true)) counted = Bills.countMyShare(db, bid);
+        else Bills.countFull(db, bid);
+        return new JSONObject().put("counted", counted == null ? JSONObject.NULL : counted);
     }
 
     // ---------- chat, should I buy, report ----------

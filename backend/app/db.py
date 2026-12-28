@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS category_targets (
 CREATE TABLE IF NOT EXISTS payments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     device TEXT NOT NULL,
-    amount INTEGER NOT NULL,               -- paise
+    amount INTEGER NOT NULL,               -- paise that count as your spending
+    paid_total INTEGER,                    -- what you really paid, once a split made `amount` your share only
     merchant TEXT NOT NULL,                -- display name or UPI ID
     upi_id TEXT,
     ref_no TEXT,                           -- bank reference, used for de-duplication
@@ -151,6 +152,8 @@ def tx():
 def init():
     with tx() as con:
         con.executescript(SCHEMA)
+        if "paid_total" not in [r["name"] for r in con.execute("PRAGMA table_info(payments)")]:
+            con.execute("ALTER TABLE payments ADD COLUMN paid_total INTEGER")
 
 
 def ensure_device(con, device: str, is_demo=False):

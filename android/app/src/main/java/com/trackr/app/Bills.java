@@ -151,14 +151,38 @@ public final class Bills {
         if (total == null || total == 0) return new JSONArray();
         Long bt = billTimeMs(billDate);
         long t = bt != null ? bt : createdMs, window = 3 * Money.DAY;
-        List<JSONObject> rows = db.all("SELECT * FROM payments WHERE ABS(amount-?)<=? AND paid_ms BETWEEN ? AND ?",
+        List<JSONObject> rows = db.all("SELECT * FROM payments WHERE ABS(COALESCE(paid_total, amount)-?)<=? AND paid_ms BETWEEN ? AND ?",
                 total, TOLERANCE, t - window, t + window);
         final long tt = t, tot = total;
         Collections.sort(rows, (a, b) -> {
-            int c = Long.compare(Math.abs(a.optLong("amount") - tot), Math.abs(b.optLong("amount") - tot));
+            int c = Long.compare(Math.abs(paid(a) - tot), Math.abs(paid(b) - tot));
             return c != 0 ? c : Long.compare(Math.abs(a.optLong("paid_ms") - tt), Math.abs(b.optLong("paid_ms") - tt));
         });
         return new JSONArray(rows.subList(0, Math.min(3, rows.size())));
+    }
+
+    private static long paid(JSONObject payment) {
+        return payment.isNull("paid_total") ? payment.optLong("amount") : payment.optLong("paid_total");
+    }
+
+    /** The linked payment counts in full again. */
+    static void countFull(Db db, long billId) {
+        db.exec("UPDATE payments SET amount=paid_total, paid_total=NULL WHERE paid_total IS NOT NULL "
+                + "AND id=(SELECT payment_id FROM bills WHERE id=?)", billId);
+    }
+
+    /** After a split, only your share of the linked payment counts as spending. {paid, mine}, or null if it can't tell. */
+    static JSONObject countMyShare(Db db, long billId) throws JSONException {
+        countFull(db, billId);
+        JSONObject p = db.one("SELECT p.id AS id, p.amount AS amount FROM payments p JOIN bills b ON b.payment_id=p.id WHERE b.id=?", billId);
+        JSONObject s = db.one("SELECT result_json FROM splits WHERE bill_id=? ORDER BY id DESC LIMIT 1", billId);
+        if (p == null || s == null) return null;
+        JSONObject r = new JSONObject(s.getString("result_json"));
+        long paid = p.getLong("amount");
+        Long mine = Split.myShare(r.getJSONArray("shares"), paid, r.getLong("grand_total"));
+        if (mine == null) return null;
+        db.exec("UPDATE payments SET amount=?, paid_total=? WHERE id=?", mine, paid, p.getLong("id"));
+        return new JSONObject().put("paid", paid).put("mine", mine);
     }
 
     static final String[][] ITEM_LABELS = {

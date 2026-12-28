@@ -85,6 +85,15 @@ def split_bill(people: list[dict], items: list[dict], bill: dict) -> dict:
     return {"shares": shares, "grand_total": grand, "unexplained": grand - computed}
 
 
+def my_share(shares: list[dict], paid: int, grand: int) -> int | None:
+    """What "Me" really spent out of a payment. If the payment differs a little from the bill (a tip, a round-off),
+    the difference is shared in proportion. None when nobody is called Me."""
+    mine = next((s["total"] for s in shares if s["name"].strip().lower() == "me"), None)
+    if mine is None or grand <= 0:
+        return None
+    return max(0, min(paid, (2 * paid * mine + grand) // (2 * grand)))  # rounded to the nearest paisa
+
+
 def whatsapp_message(merchant: str, result: dict, fmt) -> str:
     out = [f"*{merchant or 'Bill'}* split (via TrackR)", ""]
     for s in result["shares"]:

@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 from . import sarvam
 from .money import IST, to_ms
+from .split import my_share
 
 _num = lambda d: {"type": "number", "description": d}
 SCHEMA = {
@@ -97,10 +98,33 @@ def match_candidates(con, device, total: int | None, bill_date: str | None, crea
         return []
     t = bill_time_ms(bill_date) or created_ms
     window = int(timedelta(days=3).total_seconds() * 1000)
-    rows = con.execute("""SELECT * FROM payments WHERE device=? AND ABS(amount-?)<=? AND paid_ms BETWEEN ? AND ?""",
+    rows = con.execute("""SELECT * FROM payments WHERE device=? AND ABS(COALESCE(paid_total, amount)-?)<=? AND paid_ms BETWEEN ? AND ?""",
                        (device, total, TOLERANCE, t - window, t + window)).fetchall()
-    rows = sorted((dict(r) for r in rows), key=lambda p: (abs(p["amount"] - total), abs(p["paid_ms"] - t)))
+    rows = sorted((dict(r) for r in rows), key=lambda p: (abs((p["paid_total"] or p["amount"]) - total), abs(p["paid_ms"] - t)))
     return rows[:3]
+
+
+def count_full(con, device, bill_id: int):
+    """The linked payment counts in full again."""
+    con.execute("""UPDATE payments SET amount=paid_total, paid_total=NULL WHERE device=? AND paid_total IS NOT NULL
+                   AND id=(SELECT payment_id FROM bills WHERE id=? AND device=?)""", (device, bill_id, device))
+
+
+def count_my_share(con, device, bill_id: int) -> dict | None:
+    """After a split, only your share of the linked payment counts as spending. Your friends' part isn't yours."""
+    count_full(con, device, bill_id)
+    p = con.execute("SELECT p.id, p.amount FROM payments p JOIN bills b ON b.payment_id=p.id WHERE b.id=? AND b.device=? "
+                    "AND p.device=?", (bill_id, device, device)).fetchone()
+    s = con.execute("SELECT result_json FROM splits WHERE bill_id=? AND device=? ORDER BY id DESC LIMIT 1",
+                    (bill_id, device)).fetchone()
+    if not p or not s:
+        return None
+    r = json.loads(s["result_json"])
+    mine = my_share(r["shares"], p["amount"], r["grand_total"])
+    if mine is None:
+        return None
+    con.execute("UPDATE payments SET amount=?, paid_total=? WHERE id=?", (mine, p["amount"], p["id"]))
+    return {"paid": p["amount"], "mine": mine}
 
 
 ITEM_LABELS = {
