@@ -9,19 +9,33 @@ witty notifications to make you order; TrackR uses the same charm to make you pa
 **Built on 8 Sarvam products** · **10 Indian languages** · **no TrackR server on the phone**
 
 <p>
-<img src="docs/screenshots/3-nudge.png" width="270" alt="Nudge over Zomato at 12:40 am">
-<img src="docs/screenshots/2-home.png" width="270" alt="Home: spent, target, safe per day">
-<img src="docs/screenshots/5-split.png" width="270" alt="Fair bill split">
+<img src="docs/screenshots/nudge.png" width="250" alt="Nudge over Zomato at 12:40 am">
+<img src="docs/screenshots/home.png" width="250" alt="Home: spent this month, target, what you can spend per day">
+<img src="docs/screenshots/split.png" width="250" alt="Fair bill split">
 </p>
+
+## 📲 Install on your Android phone
+
+### [⬇️ Download TrackR.apk](https://github.com/Vidhu-sri/TrackR/releases/latest/download/TrackR.apk)
+
+1. Open the link above **on your phone**. Your browser downloads `TrackR.apk`.
+2. Open the downloaded file. If Android asks, allow **Install unknown apps** for your browser, then tap **Install**.
+   This build isn't from the Play Store, so Play Protect may ask you to confirm. Tap **Install anyway**.
+3. Open TrackR. It explains each permission before asking, and the **Get started** card on Home shows what's left to set up.
+4. Optional: in **Settings → Sarvam API key**, paste your own key from [dashboard.sarvam.ai](https://dashboard.sarvam.ai)
+   to turn on the AI features (smart labels, witty nudges, bill reading, chat and voice). Everything else works without it.
+
+Needs Android 7.0 or newer. There's no account and no TrackR server: your payments stay on your phone.
+To look around first, tap **Try with demo data**.
 
 ## Try the demo in 2 minutes
 
 1. Open TrackR ([on your phone](#android-app-on-a-real-phone-usb) or [in a browser](#backend-and-web-dashboard)) and choose **Try the demo**. That loads
-   about 2.5 months of realistic, made-up payments, with no login. On the phone, first add your Sarvam key under **More**, which the
+   about 2.5 months of realistic, made-up payments, with no login. On the phone, first add your Sarvam key under **Settings**, which the
    AI steps need.
 2. On **Home**, tap **Zomato at 12:40 am** to see the nudge the phone would show.
-3. Open **Bills**, then **Use the sample bill**. Sarvam Document AI reads it in about 7 to 10 seconds. Confirm the matching
-   ₹2,845 payment and tap **Split the bill**: a veg non-drinker, a non-veg drinker and a non-veg non-drinker each pay what
+3. Open **Bills**, then **No bill handy? Try a sample one**. Sarvam Document AI reads it in about 7 to 10 seconds. Confirm the matching
+   ₹2,845 payment and tap **Work out who owes what**: a veg non-drinker, a non-veg drinker and a non-veg non-drinker each pay what
    they actually had.
    On the split card, tap **Say who had what** and say "Rahul is veg, Priya didn't drink". Then pick a language under
    **Send it in** to get the WhatsApp message in your friend's language.
@@ -63,7 +77,7 @@ Hindi, Kannada, Tamil, Telugu, Malayalam, Marathi, Bengali, Gujarati, Punjabi an
 
 | | How it works |
 |---|---|
-| Nudges | Pick a language under **More**. The AI writes in it, and the built-in lines are translated once so the nudge still appears instantly. |
+| Nudges | Pick a language under **Settings**. The AI writes in it, and the built-in lines are translated once so the nudge still appears instantly. |
 | Ask | Type or speak in any of them. The answer comes back in the same language. |
 | Voice | Say cash payments and who had what in any of them. |
 | Split messages | Pick the language your friend reads. |
@@ -100,7 +114,7 @@ Phone (Java, com.trackr.app): no TrackR server       Web demo (Python, FastAPI, 
 - **Access (web):** each demo visitor gets a random 256-bit token. The server stores only its
   SHA-256, and every row is scoped to it.
 - **Privacy:** on the phone, your payment history stays on the phone. Labelling sends Sarvam the merchant, UPI ID, amount and time, never the SMS
-  text. Recordings, translations and speech are passed to Sarvam and not stored or cached by TrackR. Logs contain no personal data. **More → Delete my data**
+  text. Recordings, translations and speech are passed to Sarvam and not stored or cached by TrackR. Logs contain no personal data. **Settings → Delete my data**
   removes everything.
 
 ### Database tables (`backend/app/db.py`)
@@ -136,8 +150,8 @@ Phone (Java, com.trackr.app): no TrackR server       Web demo (Python, FastAPI, 
    - **Location**, optional (spend map; everything else works without it)
    - **Battery: don't restrict**, optional
    - **Microphone**, optional: asked for the first time you tap a mic button
-5. Paste your Sarvam key under **More → Sarvam API key**. The phone calls Sarvam directly, with no TrackR server.
-6. Debug builds have **More → Paste test SMS** for testing without real payments, plus buttons that show the nudge immediately.
+5. Paste your Sarvam key under **Settings → Sarvam API key**. The phone calls Sarvam directly, with no TrackR server.
+6. Debug builds have **Settings → Paste test SMS** for testing without real payments, plus buttons that show the nudge immediately.
 
 Unit tests: `cd android && ./gradlew testDebugUnitTest` (made-up bank and wallet SMS, skip rules, month start,
 nudge moments, 14-day no-repeat, split and map maths, spoken amounts and languages).
@@ -208,9 +222,13 @@ The Android app reuses and extends [PaymentZeroFin](https://github.com/Venkata-S
 
 ## Screenshots
 
-| | | |
-|---|---|---|
-| ![Landing](docs/screenshots/1-landing.png) | ![Bill read by Document AI](docs/screenshots/4-bill.png) | ![Chat in Kannada](docs/screenshots/6-chat.png) |
-| ![Spend map](docs/screenshots/7-map.png) | ![Report totals and summary](docs/screenshots/8-report.png) | ![Pie by category](docs/screenshots/9-pie.png) |
+| Get started | Home | The nudge (food app) | The nudge (UPI app) |
+|---|---|---|---|
+| ![First-run checklist](docs/screenshots/setup.png) | ![Home](docs/screenshots/home.png) | ![Nudge over Zomato](docs/screenshots/nudge.png) | ![Budget check over Google Pay](docs/screenshots/nudge-upi.png) |
+| **Split a bill** | **Check the items** | **Who owes what** | **Ask in any language** |
+| ![Bills: three steps](docs/screenshots/bills.png) | ![Bill read by Document AI](docs/screenshots/bill.png) | ![Fair split](docs/screenshots/split.png) | ![Chat in English and Kannada](docs/screenshots/ask.png) |
+| **Spend map** | **Breakdown** | **Settings** | |
+| ![Spend map](docs/screenshots/map.png) | ![Pie by category](docs/screenshots/pie.png) | ![Permissions and key](docs/screenshots/settings.png) | |
 
+Regenerate them with `node docs/capture.mjs` while the backend runs on port 8000.
 Map tiles © OpenStreetMap contributors. All payments, people and the sample bill are made up.

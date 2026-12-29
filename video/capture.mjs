@@ -53,7 +53,7 @@ try {
   await shot("01-landing");
 
   await click("#demo");
-  await waitFor("!!document.querySelector('.hero-num') && document.body.innerText.includes('Spent in')", 30000, "home");
+  await waitFor("!!document.querySelector('.hero-num') && document.body.innerText.toLowerCase().includes('spent in')", 30000, "home");
   await evaluate("document.fonts.ready.then(() => true)");
   await shot("02-home");
   await shot("02-home-full", { full: true });

@@ -152,6 +152,8 @@ public class MainActivity extends Activity {
             if (!Prefs.imported(this) && PermissionsActivity.smsAllowed(this)) Sync.importHistory(this);
             Sync.refreshPack(this);
         }
+        // Back from the permissions screen or Android settings: let the page redraw its setup checklist.
+        if (web != null) web.evaluateJavascript("window.__trackrResume && window.__trackrResume()", null);
     }
 
     @Override
@@ -214,6 +216,23 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean isDebug() {
             return BuildConfig.DEBUG;
+        }
+
+        /** Which switches are on, for the setup checklist. Booleans only. */
+        @JavascriptInterface
+        public String permissions() {
+            boolean notif = android.os.Build.VERSION.SDK_INT < 33 || checkSelfPermission(
+                    android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            try {
+                return new JSONObject()
+                        .put("sms", PermissionsActivity.smsAllowed(MainActivity.this))
+                        .put("usage", AppMonitorService.usageAllowed(MainActivity.this))
+                        .put("overlay", android.provider.Settings.canDrawOverlays(MainActivity.this))
+                        .put("notifications", notif)
+                        .put("location", Locations.allowed(MainActivity.this)).toString();
+            } catch (org.json.JSONException e) {
+                return "{}";
+            }
         }
 
         @JavascriptInterface

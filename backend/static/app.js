@@ -173,10 +173,13 @@ function landing() {
       <button id="demo" class="primary block" style="margin:22px 0 10px;font-size:19px;min-height:58px">Try the demo</button>
       <p class="small muted">Opens realistic sample data. No login. Your demo copy is private to this browser.</p>
       <div class="card">
-        <h2>In 2 minutes, try:</h2>
-        <ul><li>Read a restaurant bill with Sarvam Document AI</li><li>Split it fairly: veg, non-veg, drinks</li>
-        <li>Ask about your spending in English or 10 Indian languages${CAN_RECORD ? ", by voice too" : ""}</li><li>See the nudge TrackR would show on Zomato</li></ul>
+        <h2>How it works</h2>
+        <ol class="small" style="padding-left:20px;color:var(--ink-2)">
+          <li><b>It logs your UPI payments</b> from bank SMS, on your phone.</li>
+          <li><b>It speaks up before you spend:</b> open Zomato, Swiggy, Blinkit or Google Pay and a short, funny card shows what you've spent this week.</li>
+          <li><b>It helps with the rest:</b> splits restaurant bills fairly, answers questions in your language${CAN_RECORD ? " (by voice too)" : ""} and maps where your money goes.</li></ol>
       </div>
+      <a class="btn block" style="text-align:center;text-decoration:none;display:block" href="https://github.com/Vidhu-sri/TrackR/releases/latest/download/TrackR.apk">Download the Android app</a>
     </section>`;
   $("#demo").onclick = async (e) => {
     e.target.disabled = true; e.target.innerHTML = `<span class="spin"></span> Setting up demo…`;
@@ -199,31 +202,31 @@ async function viewHome() {
     : `<div class="banner warn">You've used 80% of this month's target.</div>`).join("");
   if (Android && d.new_alerts.length) Android.notifyAlert(d.new_alerts[d.new_alerts.length - 1]);
 
-  const keyBanner = d.on_phone && !d.sarvam_key_set
-    ? `<div class="banner warn">Add your Sarvam API key in Settings for smart labels, witty nudges, bill reading and chat. Everything else works without it.
-        <button id="go-key" class="block" style="margin-top:10px">Add my key</button></div>` : "";
+  const keyBanner = setupCard(d);
   const empty = d.on_phone && !d.settings.is_demo && d.count === 0
     ? `<section class="card"><h2>No payments yet this month</h2><p class="muted small">TrackR adds UPI payments from your bank SMS as they arrive. Want to look around first?</p>
         <button id="try-demo" class="block">Try with demo data</button></section>` : "";
   $("#view").innerHTML = `
     ${alerts}${keyBanner}${empty}
     <section class="card">
-      <div class="muted small">Spent in ${esc(d.month)}</div>
+      <div class="muted small">You've spent in ${esc(d.month)}</div>
       <div class="hero-num">${R(s.spent)}</div>
       ${s.target ? `
-        <div class="muted">of ${R(s.target)} target</div>
+        <div class="muted">of your ${R(s.target)} monthly target</div>
+        ${statusChip(s, pct)}
         <div class="bar ${cls}" role="img" aria-label="${pct}% of target used"><i style="width:${Math.min(100, pct)}%"></i>
           <span class="pace" style="left:${pace}%" title="Where you'd be at an even pace"></span></div>
         <div class="row between small muted"><span>${pct}% used</span><span>${s.days_left} days left</span></div>
+        <div class="key"><span><i class="${cls}"></i>spent so far</span><span><i class="pace"></i>where an even pace would be today</span></div>
         <div class="grid2" style="margin-top:12px">
-          <div class="stat"><div class="k">Safe to spend per day</div><div class="v">${R(s.safe_per_day)}</div></div>
+          <div class="stat"><div class="k">You can spend per day</div><div class="v">${R(s.safe_per_day)}</div></div>
           <div class="stat"><div class="k">Left till Sunday</div><div class="v">${R(s.left_till_sunday)}</div></div>
         </div>
         <p class="small ${s.forecast_over ? "" : "muted"}" style="margin-top:12px">
-          Month-end forecast: <b>${R(s.forecast)}</b>${s.forecast_over ? ` — about ${R(s.forecast_over)} over target at this pace.` : " — on track."}</p>`
+          If you keep going like this, the month ends at <b>${R(s.forecast)}</b>${s.forecast_over ? ` — about ${R(s.forecast_over)} over target at this pace.` : " — on track."}</p>`
       : targetSuggest(d)}
     </section>
-    ${d.needs_review.length ? `<section class="card"><h2>Quick question</h2><div id="review"></div></section>` : ""}
+    ${d.needs_review.length ? `<section class="card"><h2>Quick question</h2><p class="help">TrackR wasn't sure about these payments. One tap each, and it remembers the shop next time.</p><div id="review"></div></section>` : ""}
     ${CAN_RECORD ? `<section class="card">
       <h2>Paid in cash? Just say it</h2>
       <p class="small muted">Cash never sends an SMS. Say "forty rupees for chai" in any language.</p>
@@ -231,8 +234,8 @@ async function viewHome() {
       <div id="cash-out"></div>
     </section>` : ""}
     <section class="card">
-      <h2>What TrackR says when you open…</h2>
-      <p class="small muted">The phone shows this over the app within 2 seconds. Tap to preview it here.</p>
+      <h2>See the nudge</h2>
+      <p class="help">When you open one of these apps, TrackR pops up a short card first, with what you've spent this week. Tap one to preview it.</p>
       <div class="chips" style="margin-top:10px">
         <button class="chip" data-app="zomato">Zomato</button><button class="chip" data-app="swiggy">Swiggy</button>
         <button class="chip" data-app="blinkit">Blinkit</button><button class="chip" data-app="zomato" data-hour="0">Zomato at 12:40 am</button>
@@ -241,13 +244,15 @@ async function viewHome() {
     </section>
     <section class="card">
       <h2>Should I buy this?</h2>
+      <p class="help">Type something you want. TrackR checks the price against what's left this month and says buy, wait or skip.</p>
       <div class="row"><input id="buy-item" placeholder="Item, e.g. headphones" maxlength="120">
         <input id="buy-price" type="number" inputmode="decimal" placeholder="₹ price" style="max-width:120px" min="1"></div>
       <button id="buy-go" class="block" style="margin-top:10px">Ask TrackR</button>
       <div id="buy-out"></div>
     </section>
     <section class="card">
-      <h2>Where it went</h2>
+      <h2>Where your money went</h2>
+      <p class="help">This month, by category. Biggest first.</p>
       ${d.categories.slice(0, 7).map((c) => {
         const max = d.categories[0].amount || 1;
         return `<div class="hbar"><span>${esc(NAMES[c.category] || c.category)}</span>
@@ -260,10 +265,10 @@ async function viewHome() {
     </section>
     <section class="card">
       <div class="grid2">
-        <div class="stat"><div class="k">Impulse spending</div><div class="v">${R(d.impulse.amount)}</div><div class="small muted">${d.impulse.count} payments</div></div>
-        <div class="stat"><div class="k">Saved by "Not today"</div><div class="v">${R(d.saved.amount)}</div><div class="small muted">${d.saved.count} times</div></div>
+        <div class="stat"><div class="k">Impulse spending</div><div class="v">${R(d.impulse.amount)}</div><div class="small muted">${d.impulse.count} unplanned-looking payments</div></div>
+        <div class="stat"><div class="k">Saved by "Not today"</div><div class="v">${R(d.saved.amount)}</div><div class="small muted">you closed the app ${d.saved.count} times</div></div>
       </div>
-      <h3>Top merchants</h3>
+      <h3>Where you pay most often</h3>
       <ul class="list">${d.top_merchants.map((m) => `<li><span>${esc(m.merchant)}<div class="sub">${m.count} payments</div></span><span class="amt">${R(m.amount)}</span></li>`).join("")}</ul>
     </section>`;
 
@@ -272,7 +277,7 @@ async function viewHome() {
   $$("[data-app]").forEach((b) => (b.onclick = () => previewNudge(b.dataset.app, b.dataset.hour)));
   $("#buy-go").onclick = buy;
   bindMic($("#cash-mic"), "/api/voice/payment", confirmCash);
-  if ($("#go-key")) $("#go-key").onclick = () => go("more");
+  bindSetup();
   if ($("#try-demo")) $("#try-demo").onclick = startDemo;
 }
 
@@ -309,8 +314,45 @@ function confirmCash(p) {
   };
 }
 
+function statusChip(s, pct) {
+  if (pct >= 100) return `<div class="status bad">● Over your target</div>`;
+  if (s.forecast_over) return `<div class="status warn">▲ Spending fast: on pace to go ${R(s.forecast_over)} over</div>`;
+  if (pct >= 80) return `<div class="status warn">✓ On track, but close to your target</div>`;
+  return `<div class="status good">✓ On track</div>`;
+}
+
+// Three steps on a fresh phone: permissions, key, target. Hidden once done (or dismissed).
+function phonePerms() {
+  try { return JSON.parse(Android && Android.permissions ? Android.permissions() : "{}"); } catch (_) { return {}; }
+}
+function setupCard(d) {
+  if (!d.on_phone || d.settings.is_demo || localStorage.getItem("trackr_setup_hidden")) return "";
+  const p = phonePerms();
+  const need = ["sms", "usage", "overlay", "notifications"];
+  const on = need.filter((k) => p[k]).length;
+  const steps = [
+    { done: on === need.length, title: "Allow TrackR on this phone", why: `So it can log UPI payments from SMS and show the nudge over food and UPI apps. ${on} of ${need.length} switches on.`, btn: "Turn them on", id: "su-perm" },
+    { done: !!d.sarvam_key_set, title: "Add your Sarvam key (optional)", why: "Unlocks smart labels, witty nudges, bill reading, chat and voice. Everything else works without it.", btn: "Add my key", id: "su-key" },
+    { done: !!d.status.target, title: "Set a monthly target", why: "TrackR then works out how much you can spend each day.", btn: "Set it below", id: "su-tgt" },
+  ];
+  const done = steps.filter((x) => x.done).length;
+  if (done === steps.length) return "";
+  return `<section class="card setup"><div class="row between"><h2 style="margin:0">Get started</h2><span class="small muted">${done} of 3 done</span></div>
+    <ol>${steps.map((x, i) => `<li class="${x.done ? "done" : ""}"><span class="n">${x.done ? "✓" : i + 1}</span><div><b>${x.title}</b>
+      <div class="small muted">${x.why}</div>${x.done ? "" : `<button id="${x.id}">${x.btn}</button>`}</div></li>`).join("")}</ol>
+    <button id="su-hide" class="ghost" style="margin-top:4px">Hide this</button></section>`;
+}
+function bindSetup() {
+  if ($("#su-perm")) $("#su-perm").onclick = () => Android.openPermissions();
+  if ($("#su-key")) $("#su-key").onclick = () => go("more");
+  if ($("#su-tgt")) $("#su-tgt").onclick = () => { const t = $("#tgt") || $("#use-sugg"); if (t) { t.scrollIntoView({ behavior: "smooth", block: "center" }); t.focus(); } };
+  if ($("#su-hide")) $("#su-hide").onclick = () => { localStorage.setItem("trackr_setup_hidden", "1"); go("home"); };
+}
+// The phone calls this when TrackR comes back to the front (e.g. after turning a permission on).
+window.__trackrResume = () => { if (token && (tab === "home" || tab === "more")) go(tab); };
+
 function targetSuggest(d) {
-  return `<div class="banner good" style="margin-top:12px">Set a monthly target and TrackR will work out a safe daily amount and a weekly limit for nudges.</div>
+  return `<div class="banner good" style="margin-top:12px">Set how much you want to spend this month. TrackR then tells you what you can spend each day.</div>
     ${d.suggested_target ? `<p>Based on your last months, a target of <b>${R(d.suggested_target)}</b> looks realistic. You decide.</p>
       <button id="use-sugg" class="primary block">Use ${R(d.suggested_target)}</button>` : ""}
     <label for="tgt">Or type your own (₹ per month)</label>
@@ -355,13 +397,14 @@ async function previewNudge(app, hour) {
   try {
     const n = await api("/api/nudge/preview", { json: { app, hour: hour !== undefined ? +hour : null } });
     box.innerHTML = `<div class="nudge ${n.strength}">
-      <div class="app">${esc(APP_NAMES[app] || app)} · ${n.source === "ai" ? `written by ${n.writer || "Sarvam 105B"}, picked by Prism` : n.moment === "budget" ? "budget line" : "backup line"} · ${esc(n.strength)}</div>
+      <div class="app">You're opening ${esc(APP_NAMES[app] || app)}</div>
       <p class="line">${esc(n.line)}</p>
       <button class="ghost" id="hear-nudge">🔊 Hear it</button>
       <div class="grid2"><div class="stat"><div class="k">Spent this week</div><div class="v">${esc(n.spent_week)}</div></div>
         <div class="stat"><div class="k">Left till Sunday</div><div class="v">${esc(n.left_till_sunday || "—")}</div></div></div>
-      <p class="small muted">${esc(n.scope)}${n.error ? " · " + esc(n.error) : ""}</p>
-      <div class="grid2" style="margin-top:10px"><button data-act="continue">Continue</button><button class="primary" data-act="not_today">Not today</button></div></div>`;
+      <p class="small muted">Counts ${esc(n.scope)}${/spending$/.test(n.scope || "") ? "" : " spending"} · ${n.source === "ai" ? "line written by Sarvam AI" : n.moment === "budget" ? "budget check" : "handwritten backup line"}${n.error ? " · " + esc(n.error) : ""}</p>
+      <div class="grid2" style="margin-top:10px"><button data-act="continue">Continue</button><button class="primary" data-act="not_today">Not today</button></div>
+      <p class="small muted" style="text-align:center;margin-top:8px">"Not today" closes the app and counts the money as saved.</p></div>`;
     if ($("#hear-nudge")) $("#hear-nudge").onclick = (e) => speak(n.line, LANG, e.currentTarget);
     $$("[data-act]", box).forEach((b) => (b.onclick = async () => {
       const r = await api("/api/nudge/event", { json: { line: n.line, moment: n.moment, app, action: b.dataset.act } });
@@ -394,13 +437,15 @@ async function buy() {
 let bill = null;
 async function viewBills() {
   $("#view").innerHTML = `
-    <h1>Bills</h1>
+    <h1>Split a bill</h1>
+    <p class="intro">Ate out with friends? TrackR reads the bill and works out who owes what.</p>
+    <div class="how"><div><b>1</b>Add the bill</div><div><b>2</b>Check the items</div><div><b>3</b>Split &amp; send</div></div>
     <section class="card" id="bill-start">
-      <h2>Read a bill</h2>
-      <p class="muted small">PDF, photo or screenshot. Sarvam Document AI reads the items, taxes and total.</p>
+      <h2>Add the bill</h2>
+      <p class="help">A PDF, photo or screenshot. Sarvam Document AI reads the items, taxes and total for you.</p>
       <label class="btn primary block" style="text-align:center;margin:12px 0 0;color:#fff;font-size:17px">Upload a bill
         <input id="bill-file" type="file" accept="application/pdf,image/png,image/jpeg" hidden></label>
-      <button id="bill-sample" class="block" style="margin-top:10px">Use the sample bill</button>
+      <button id="bill-sample" class="block" style="margin-top:10px">No bill handy? Try a sample one</button>
       <p class="small" style="margin-top:8px"><a href="/api/bills/sample.pdf" id="see-sample" target="_blank" rel="noopener">See the sample bill</a> ·
         <a href="#" id="bill-manual">Enter a bill by hand</a></p>
     </section>
@@ -479,8 +524,9 @@ function renderBill() {
         : `<div class="banner warn">The parts add up to ${Rp(chk.computed)}, but the total says ${Rp(b.grand_total || 0)}. Check the highlighted fields.</div>`) : ""}
       <div class="grid2"><div><label>Merchant</label><input id="b-merchant" value="${esc(b.merchant || "")}"></div>
         <div><label>Date</label><input id="b-date" value="${esc(b.bill_date || "")}" placeholder="YYYY-MM-DD"></div></div>
-      <h3>Items <span class="small muted">(label who it's for)</span></h3>
-      <table class="items ${doubt.has("items") ? "doubt" : ""}"><tbody id="b-items">
+      <h3>Items</h3>
+      <p class="help">Check each item and pick who it's for. Fields in yellow need a second look.</p>
+      <table class="items ${doubt.has("items") ? "doubt" : ""}"><thead><tr><th>Item</th><th>Qty</th><th>₹</th><th>For</th><th></th></tr></thead><tbody id="b-items">
         ${b.items.map((it, i) => itemRow(it, i)).join("")}</tbody></table>
       <button id="b-add" class="ghost">+ Add item</button>
       <div class="grid2">${EXTRAS.map(([k, l]) => `<div><label>${l}</label>
@@ -489,12 +535,12 @@ function renderBill() {
       <button id="b-save" class="block" style="margin-top:12px">${b.id ? "Save changes" : "Save bill"}</button>
     </section>
     <div id="b-match"></div>
-    ${b.id ? `<section class="card" id="split-card"><h2>Split it fairly</h2>
-      <p class="small muted">Each item is shared only by the people it applies to. Tax, fees, tip and discount follow what each person had; alcohol tax goes only to drinkers.</p>
+    ${b.id ? `<section class="card" id="split-card"><h2>Who was there?</h2>
+      <p class="help">Add everyone and tap what they had. Veg eaters don't pay for chicken, non-drinkers don't pay for beer, and tax and tip follow what each person ate.</p>
       ${CAN_RECORD ? `<button id="p-mic" class="block" style="margin:10px 0 4px">🎤 Say who had what</button>
         <p class="small muted" id="p-heard">Try "Rahul is veg, Priya didn't drink", in any language.</p>` : ""}
       <div id="people"></div><button id="p-add" class="ghost">+ Add person</button>
-      <button id="split-go" class="primary block" style="margin-top:8px">Split the bill</button><div id="split-out"></div></section>` : ""}`;
+      <button id="split-go" class="primary block" style="margin-top:8px">Work out who owes what</button><div id="split-out"></div></section>` : ""}`;
 
   if (b.id && !b.payment_id && b.candidates && b.candidates.length) {
     const p = b.candidates[0];
@@ -555,8 +601,8 @@ async function saveBill() {
 function renderPeople(ps) {
   $("#people").innerHTML = ps.map((p, i) => `<div class="row wrap person" style="margin:8px 0">
     <input data-p="name" value="${esc(p.name)}" style="flex:1;min-width:84px;width:84px" aria-label="Name">
-    <button class="chip ${p.nonveg ? "on" : ""}" data-p="nonveg">Non-veg</button>
-    <button class="chip ${p.drinks ? "on" : ""}" data-p="drinks">Drinks</button>
+    <button class="chip ${p.nonveg ? "on" : ""}" data-p="nonveg" aria-pressed="${p.nonveg}">Ate non-veg</button>
+    <button class="chip ${p.drinks ? "on" : ""}" data-p="drinks" aria-pressed="${p.drinks}">Had drinks</button>
     ${ps.length > 1 ? `<button class="ghost" data-rm="${i}" aria-label="Remove person" style="padding:4px">✕</button>` : ""}</div>`).join("");
   $$("#people .chip").forEach((c) => (c.onclick = () => c.classList.toggle("on")));
   $$("#people [data-rm]").forEach((x) => (x.onclick = () => { const a = collectPeople(); a.splice(+x.dataset.rm, 1); renderPeople(a); }));
@@ -615,11 +661,11 @@ async function doSplit() {
 const chatLog = [];
 async function viewChat() {
   $("#view").innerHTML = `<h1>Ask TrackR</h1>
-    <p class="small muted">Sarvam 105B answers from your own payments using read-only tools. Write${CAN_RECORD ? " or speak" : ""} in English or 10 Indian languages.</p>
+    <p class="intro">Ask anything about your spending${CAN_RECORD ? ", by typing or with 🎤" : ""}, in English or 10 Indian languages. Answers come from your own payments.</p>
     <div class="chat" id="chat"></div>
-    <div class="chips" id="sugg" style="margin:10px 0">
+    <div id="sugg"><div class="sect-label" style="margin-left:0">Try asking</div><div class="chips" style="margin:8px 0 10px">
       ${["How much did I spend on food delivery this week?", "इस महीने और पिछले महीने की तुलना करो", "ಕೊನೆಯ ಬಿಲ್‌ನಲ್ಲಿ ಏನೇನು ಇತ್ತು?", "இந்த மாதம் எவ்வளவு செலவு செய்தேன்?"]
-        .map((q) => `<button class="chip">${esc(q)}</button>`).join("")}</div>
+        .map((q) => `<button class="chip">${esc(q)}</button>`).join("")}</div></div>
     <form class="composer" id="chat-form"><input id="chat-in" placeholder="Ask about your spending" maxlength="500" autocomplete="off">
       ${CAN_RECORD ? `<button type="button" id="chat-mic" aria-label="Ask by voice">🎤</button>` : ""}
       <button class="primary" aria-label="Send">Send</button></form>`;
@@ -656,6 +702,7 @@ async function viewMap() {
       <button class="chip" data-p="this_week">This week</button><button class="chip" data-p="this_month">This month</button>
       <button class="chip" data-p="custom">Custom</button></div>
     <div id="custom" class="row" hidden><input type="date" id="d1" aria-label="From"><input type="date" id="d2" aria-label="To"><button id="d-go">Go</button></div>
+    <p class="intro">Where you paid in person. A bigger circle means more money spent there. Tap one for details.</p>
     <div id="map" role="region" aria-label="Map of in-person spending"></div>
     <p class="small muted" id="pick-hint" hidden>Tap the map where you paid.</p>
     <div id="rep"></div>`;
@@ -735,7 +782,7 @@ function renderReport() {
         <div class="stat"><div class="k">In person, no location</div><div class="v">${R(r.unmapped)}</div></div>
         <div class="stat"><div class="k">Places</div><div class="v">${r.clusters.length}</div></div>
       </div>
-      <p class="small muted" style="margin-top:8px">Map + online + no location = total, always.</p>
+      <p class="small muted" style="margin-top:8px">On the map + online + no location always adds up to the total.</p>
       <p id="summary" class="muted" style="margin-top:10px"><span class="spin"></span></p>
     </section>
     <section class="card">
@@ -859,29 +906,34 @@ async function viewMore() {
   const pays = await api("/api/payments?period=this_month");
   const ct = Object.fromEntries(d.category_targets.map((c) => [c.category, c.target]));
   $("#view").innerHTML = `<h1>Settings</h1>
-    <section class="card"><h2>Nudges</h2>
-      <label for="lang">Language for nudges</label>
-      <select id="lang">${langOptions(d.settings.lang)}</select>
-      <label class="row" style="color:var(--ink);margin-top:14px"><input type="checkbox" id="nudges_on" style="width:auto;min-height:0"> Show a nudge when I open Zomato, Swiggy or Blinkit${Android ? ", or a UPI app like Google Pay" : ""}</label>
-      <label class="row" style="color:var(--ink)"><input type="checkbox" id="notify_on" style="width:auto;min-height:0"> One reminder a day, 20 minutes before I usually order</label>
-    </section>
+    ${Android ? `<section class="card"><h2>Phone permissions</h2>
+      <p class="help">What TrackR is allowed to do on this phone. Location is optional.</p>
+      <ul class="perm-list">${permRows()}</ul>
+      <button id="perm" class="block">Change permissions</button>
+      ${Android.isDebug() ? `<button id="testsms" class="block" style="margin-top:10px">Paste test SMS (debug)</button>` : ""}</section>
+<section class="card"><h2>Sarvam API key</h2>
+      <p class="help">Optional. Your key turns on smart labels, witty nudges, bill reading and chat. It's stored encrypted on this phone and only ever sent to Sarvam. Get a key at dashboard.sarvam.ai.</p>
+      <div id="key-state" class="small" style="margin:8px 0"></div>
+      <div class="row"><input id="key-in" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key" maxlength="200">
+        <button id="key-save">Save</button></div>
+      <button id="key-del" class="ghost" hidden>Remove key</button>
+    </section>` : ""}
     <section class="card"><h2>Targets</h2>
+      <p class="help">How much you want to spend in a month. The food and grocery targets are optional extra limits.</p>
       <label for="t-month">Monthly target (₹)</label><input id="t-month" type="number" min="0" value="${d.status.target ? d.status.target / 100 : ""}">
       <label for="t-food">Food delivery target (₹, optional)</label><input id="t-food" type="number" min="0" value="${ct.food_delivery ? ct.food_delivery / 100 : ""}">
       <label for="t-groc">Groceries target (₹, optional)</label><input id="t-groc" type="number" min="0" value="${ct.groceries ? ct.groceries / 100 : ""}">
       <button id="t-save" class="block" style="margin-top:12px">Save targets</button>
     </section>
-    ${Android ? `<section class="card"><h2>Sarvam API key</h2>
-      <p class="small muted">TrackR calls Sarvam straight from this phone with your own key, for labels, nudges, bills and chat. It's stored encrypted on this phone and never sent anywhere else. Get one at dashboard.sarvam.ai.</p>
-      <div id="key-state" class="small" style="margin:8px 0"></div>
-      <div class="row"><input id="key-in" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your key" maxlength="200">
-        <button id="key-save">Save</button></div>
-      <button id="key-del" class="ghost" hidden>Remove key</button>
+    <section class="card"><h2>Nudges</h2>
+      <p class="help">The short card TrackR shows before you spend.</p>
+      <label for="lang">Language for nudges</label>
+      <select id="lang">${langOptions(d.settings.lang)}</select>
+      <label class="row" style="color:var(--ink);margin-top:14px"><input type="checkbox" id="nudges_on" style="width:auto;min-height:0"> Show a nudge when I open Zomato, Swiggy or Blinkit${Android ? ", or a UPI app like Google Pay" : ""}</label>
+      <label class="row" style="color:var(--ink)"><input type="checkbox" id="notify_on" style="width:auto;min-height:0"> One reminder a day, 20 minutes before I usually order</label>
     </section>
-    <section class="card"><h2>Phone</h2>
-      <button id="perm" class="block">Permissions</button>
-      ${Android.isDebug() ? `<button id="testsms" class="block" style="margin-top:10px">Paste test SMS (debug)</button>` : ""}</section>` : ""}
     <section class="card"><h2>Payments this month</h2>
+      <p class="help">Wrong category? Change it here and TrackR remembers it for that shop.</p>
       <details><summary class="small" style="cursor:pointer;color:var(--accent);font-weight:650;padding:6px 0">Add a payment by hand</summary>
         <div class="grid2"><div><label>Paid to</label><input id="m-merchant" maxlength="120"></div><div><label>Amount (₹)</label><input id="m-amt" type="number" min="1"></div></div>
         <label>Category</label><select id="m-cat">${Object.entries(NAMES).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select>
@@ -934,6 +986,13 @@ async function viewMore() {
     if (Android && Android.api) { await api("/api/demo", { method: "DELETE" }); toast("Back to your own data"); go("home"); return; }
     localStorage.removeItem("trackr_token"); token = null; landing();
   };
+}
+
+function permRows() {
+  const p = phonePerms();
+  return [["sms", "Read payment SMS"], ["usage", "Notice when an app opens"], ["overlay", "Show the nudge over apps"],
+    ["notifications", "Notifications"], ["location", "Location (optional)"]]
+    .map(([k, l]) => `<li><span>${l}</span>${p[k] ? `<span class="on">✓ On</span>` : `<span class="off">Off</span>`}</li>`).join("");
 }
 
 async function bindKey() {
