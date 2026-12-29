@@ -2,6 +2,7 @@
 
 Run: uvicorn app.main:app --port 8000   (from backend/)
 """
+import hashlib
 import html
 import json
 import logging
@@ -760,17 +761,32 @@ def report_summary(q: SummaryIn, dev: str = Depends(device)):
 
 # ---------- launch page at /, browser features at /app, full dashboard on made-up data at /demo ----------
 
+class Static(StaticFiles):
+    """Browsers check for a newer copy each time (a cheap 304), so a deploy never leaves old styles behind."""
+
+    def file_response(self, *a, **k):
+        r = super().file_response(*a, **k)
+        r.headers["Cache-Control"] = "no-cache"
+        return r
+
+
+def page(name: str) -> str:
+    """A page whose scripts and styles carry a version, so copies cached before this deploy aren't used."""
+    files = [p for d in (config.SITE_DIR, config.STATIC_DIR) for p in sorted(d.glob("*.*s"))]
+    version = hashlib.sha256(b"".join(p.read_bytes() for p in files)).hexdigest()[:10]
+    return (config.SITE_DIR / name).read_text(encoding="utf-8").replace("{{version}}", version)
+
+
 @app.get("/", response_class=HTMLResponse)
 def landing(req: Request):
-    page = (config.SITE_DIR / "index.html").read_text(encoding="utf-8")
     origin = html.escape(str(req.base_url).rstrip("/"), quote=True)  # link previews need full addresses
-    return HTMLResponse(page.replace("{{origin}}", origin), headers={"Cache-Control": "no-cache"})
+    return HTMLResponse(page("index.html").replace("{{origin}}", origin), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/app")
 @app.get("/try")
 def try_page():
-    return FileResponse(config.SITE_DIR / "try.html", headers={"Cache-Control": "no-cache"})
+    return HTMLResponse(page("try.html"), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/demo")
@@ -778,5 +794,5 @@ def index():
     return FileResponse(config.STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
-app.mount("/static", StaticFiles(directory=config.STATIC_DIR), name="static")
-app.mount("/site", StaticFiles(directory=config.SITE_DIR), name="site")
+app.mount("/static", Static(directory=config.STATIC_DIR), name="static")
+app.mount("/site", Static(directory=config.SITE_DIR), name="site")

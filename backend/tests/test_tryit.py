@@ -32,6 +32,9 @@ def buy(**k):
 
 def test_page_loads():
     assert "/site/try.js" in c.get("/app").text and "/site/try.js" in c.get("/try").text
+    page = c.get("/app").text
+    assert "{{" not in page and "/static/app.css?v=" in page
+    assert c.get("/static/app.css").headers["cache-control"] == "no-cache"
     assert c.get("/site/try.js").status_code == c.get("/site/try.css").status_code == 200
 
 
