@@ -48,7 +48,7 @@ const noSpin = (sel) => `!!document.querySelector(${JSON.stringify(sel)}) && !do
 try {
   await metrics(H);
   await send("Page.addScriptToEvaluateOnNewDocument", { source: BRIDGE });
-  await send("Page.navigate", { url: "http://127.0.0.1:8000/" });
+  await send("Page.navigate", { url: "http://127.0.0.1:8000/demo" });
   await waitFor("!!document.querySelector('#demo')");
   await shot("01-landing");
 

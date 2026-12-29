@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Try TrackR in your browser</title>
+<meta name="description" content="Split a restaurant bill fairly, ask if you should buy something, or say what you spent. No login.">
+<meta name="theme-color" content="#F6F4EE">
+<link rel="icon" href="/site/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/site/try.css">
+<script type="module" src="/site/try.js"></script>
+</head>
+<body>
+<div id="app">
+<header class="top">
+  <a class="brand" href="/" aria-label="TrackR home">Track<span>R</span></a>
+  <a class="pill get" href="https://github.com/Vidhu-sri/TrackR/releases/latest/download/TrackR.apk">Get the Android app</a>
+</header>
+
+<main>
+  <section id="split" role="tabpanel" aria-labelledby="t-split">
+    <h1>Split a bill</h1>
+    <p class="intro">Ate out with friends? TrackR reads the bill and works out who owes what.</p>
+    <div id="pick">
+      <div class="how"><div><b>1</b>Add the bill</div><div><b>2</b>Tap who had what</div><div><b>3</b>Send the split</div></div>
+      <div class="card">
+        <h2>Add the bill</h2>
+        <p class="help">A PDF, photo or screenshot. It’s sent to Sarvam Document AI, which reads the items, taxes and total for you.</p>
+        <input id="file" class="hide" type="file" accept="application/pdf,image/png,image/jpeg">
+        <label class="btn primary block" for="file">Upload a bill</label>
+        <button id="sample" class="block gap">No bill handy? Try a sample one</button>
+        <p class="small links"><a href="/api/bills/sample.pdf" target="_blank" rel="noopener">See the sample bill</a><button class="link" id="blank">Enter a bill by hand</button></p>
+        <p class="note" id="pick-msg" role="status"></p>
+      </div>
+    </div>
+
+    <div id="bill" hidden>
+      <div class="card">
+        <div class="row between"><input id="merchant" aria-label="Restaurant" placeholder="Restaurant name" maxlength="120"><button class="link" id="again">Start again</button></div>
+        <h2 class="gap">Who had what?</h2>
+        <div id="people"></div>
+        <button class="ghost" id="add-person">+ Add person</button>
+        <button class="block" id="mic-people">🎤 <span>Say who had what</span></button>
+        <p class="small muted" id="people-msg" role="status">Try “Rahul is veg, Priya didn’t drink”, in any of 10 Indian languages.</p>
+        <p class="note" id="bill-msg" role="status"></p>
+      </div>
+
+      <details class="card" id="items-box"><summary id="items-sum">Items</summary>
+        <div id="items"></div>
+        <button class="ghost" id="add-item">+ Add item</button>
+        <div id="extras" class="grid2"></div>
+      </details>
+
+      <div class="card send">
+        <h2>Send the split</h2>
+        <label for="lang">Send it in</label><select id="lang"></select>
+        <pre id="message"></pre>
+        <div class="grid2"><button id="copy">Copy</button><a class="btn primary" id="wa" target="_blank" rel="noopener">Send on WhatsApp</a></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="buy" role="tabpanel" aria-labelledby="t-buy" hidden>
+    <h1>Should I buy this?</h1>
+    <p class="intro">TrackR checks the price against what’s left this month and says buy, wait or skip.</p>
+    <form class="card" id="buy-form">
+      <label for="item">What do you want to buy?</label>
+      <input id="item" maxlength="120" placeholder="Headphones" required>
+      <label for="price">Price (₹)</label>
+      <input id="price" type="number" inputmode="decimal" min="1" max="10000000" step="any" placeholder="8999" required>
+      <label for="left">Left to spend this month (₹)</label>
+      <input id="left" type="number" inputmode="decimal" min="0" max="100000000" step="any" placeholder="12000" required>
+      <button class="primary block gap">Ask TrackR</button>
+      <div id="verdict" role="status"></div>
+    </form>
+  </section>
+
+  <section id="say" role="tabpanel" aria-labelledby="t-say" hidden>
+    <h1>Log a cash payment</h1>
+    <p class="intro">Say what you spent in any of 10 Indian languages. TrackR fills it in and picks a category.</p>
+    <div class="card">
+      <button class="primary block" id="mic-pay">🎤 <span>Tap and talk</span></button>
+      <p class="small muted">Try “auto ke liye assi rupaye” or “forty rupees for chai”.</p>
+      <p class="note" id="say-msg" role="status"></p>
+      <form id="say-form">
+        <div class="grid2"><div><label for="what">Paid for</label><input id="what" maxlength="120" placeholder="Chai" required></div>
+        <div><label for="amount">Amount (₹)</label><input id="amount" type="number" inputmode="decimal" min="1" max="10000000" step="any" placeholder="40" required></div></div>
+        <button class="block gap">Add payment</button>
+      </form>
+    </div>
+    <div id="log"></div>
+  </section>
+
+  <p class="small muted more">This is the part of TrackR that works without a phone. Automatic payment logging, nudges over food apps and the spend map are in the <a href="https://github.com/Vidhu-sri/TrackR/releases/latest/download/TrackR.apk">Android app</a>.</p>
+</main>
+
+<nav class="tabs" role="tablist" aria-label="Features">
+  <button role="tab" id="t-split" aria-controls="split"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3"/></svg>Bills</button>
+  <button role="tab" id="t-buy" aria-controls="buy"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 13H6zM9 8V6a3 3 0 0 1 6 0v2"/></svg>Buy this?</button>
+  <button role="tab" id="t-say" aria-controls="say"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Cash</button>
+</nav>
+</div>
+</body>
+</html>

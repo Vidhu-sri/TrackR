@@ -28,9 +28,17 @@ witty notifications to make you order; TrackR uses the same charm to make you pa
 Needs Android 7.0 or newer. There's no account and no TrackR server: your payments stay on your phone.
 To look around first, tap **Try with demo data**.
 
+## Try it in your browser
+
+The website's **`/app`** page looks like the app and has the three features that need no phone, with your own bills and amounts and no sample payments:
+
+- **Split a bill:** photograph or upload one, say or tap who had what, and send the split on WhatsApp in any of 10 Indian languages.
+- **Should I buy this?** Enter the item, the price and what you have left this month.
+- **Say what you spent**, in any of those languages, and Prism files it.
+
 ## Try the demo in 2 minutes
 
-1. Open TrackR ([on your phone](#android-app-on-a-real-phone-usb) or [in a browser](#backend-and-web-dashboard)) and choose **Try the demo**. That loads
+1. Open TrackR ([on your phone](#android-app-on-a-real-phone-usb) or [in a browser](#backend-and-web-dashboard), at `/demo`) and choose **Try the demo**. That loads
    about 2.5 months of realistic, made-up payments, with no login. On the phone, first add your Sarvam key under **Settings**, which the
    AI steps need.
 2. On **Home**, tap **Zomato at 12:40 am** to see the nudge the phone would show.
@@ -164,17 +172,31 @@ pip install -r requirements.txt
 cp ../.env.example ../.env          # then paste your key after SARVAM_API_KEY= in .env (never commit it)
 python hello_sarvam.py              # one sarvam-105b call and one sarvam-prism call
 python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
-# open http://localhost:8000 and tap "Try the demo"
+# launch page: http://localhost:8000     dashboard: http://localhost:8000/demo, then tap "Try the demo"
 ```
 
-Tests: `cd backend && python -m pytest -q` (82 tests: month start, target limits, split maths, map totals,
-nudge number checks, voice and translation checks, and API behaviour with Sarvam switched off).
+Tests: `cd backend && python -m pytest -q` (107 tests: month start, target limits, split maths, map totals,
+nudge number checks, voice and translation checks, the waitlist, and API behaviour with Sarvam switched off).
 
 `python check_voice.py` makes one real call to each voice and language product and prints what failed, if anything.
 
-### Put the demo online
+### Launch page
 
-The `Dockerfile` runs on any container host. On Render: **New → Blueprint**, pick this repo (it reads `render.yaml`), and paste
+`backend/site` is the public website, served at `/`: one 3D phone and 384 coins (three.js, no build step) that rearrange as you
+scroll. The coin stacks are to scale with the demo month and the sample bill. It isn't bundled into the Android app.
+
+### Put it online
+
+**Railway:** **New Project → Deploy from GitHub repo**, pick this repo (it builds the `Dockerfile`), then:
+
+1. Right-click the service → **Attach volume**, mount path `/data`. Waitlist emails are kept there. Without a volume, sign-ups are
+   refused rather than lost on the next deploy.
+2. Under **Variables**, add `RAILWAY_RUN_UID` = `0` (Railway mounts volumes as root), `SARVAM_API_KEY`, and `TRACKR_ADMIN_PASSWORD`.
+3. Under **Settings → Networking**, choose **Generate Domain**.
+
+Download the waitlist at `/waitlist.csv`, with any username and that password.
+
+The `Dockerfile` runs on any other container host too (set `TRACKR_WAITLIST_DB` to a file on a lasting disk). On Render: **New → Blueprint**, pick this repo (it reads `render.yaml`), and paste
 `SARVAM_API_KEY`. AI calls stop at `TRACKR_DAILY_AI_CALLS` a day (3,000 by default) and `TRACKR_AI_CALLS_PER_10_MIN` per
 visitor (120), and everything then falls back to the built-in lines and manual entry. The daily count is kept on disk, so a host with
 a temporary disk resets it on a redeploy or restart. For a hard ceiling, use a Sarvam account with limited credits. The microphone needs HTTPS or `localhost`.

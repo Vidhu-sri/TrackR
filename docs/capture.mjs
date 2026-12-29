@@ -45,7 +45,7 @@ const noSpin = (sel) => `!!document.querySelector(${JSON.stringify(sel)}) && !do
 
 try {
   await send("Page.addScriptToEvaluateOnNewDocument", { source: BRIDGE });
-  await send("Page.navigate", { url: "http://127.0.0.1:8000/" });
+  await send("Page.navigate", { url: "http://127.0.0.1:8000/demo" });
   await waitFor("!!document.querySelector('#demo')");
   await click("#demo");
   await waitFor("!!document.querySelector('.hero-num') && !!document.querySelector('.status')", 30000, "home");

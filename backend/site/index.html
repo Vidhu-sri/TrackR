@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrackR: the money app that makes you pause</title>
+<meta name="description" content="An Android app that logs your UPI payments, splits bills by who had what, and speaks up the moment you open a food or payment app.">
+<meta name="theme-color" content="#04110C">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Every app on your phone is built to make you spend. TrackR is built to make you pause.">
+<meta property="og:description" content="An Android money coach that speaks up before you spend. In 10 Indian languages.">
+<meta property="og:url" content="{{origin}}/">
+<meta property="og:image" content="{{origin}}/site/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/site/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/site/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site/site.css">
+<script type="importmap">{"imports": {"three": "/site/vendor/three.module.min.js"}}</script>
+<script type="module" src="/site/site.js"></script>
+</head>
+<body>
+<a class="skip" href="#join">Skip to the waitlist</a>
+<canvas id="stage" aria-hidden="true"></canvas>
+<div id="labels" aria-hidden="true"></div>
+<div class="scrim" aria-hidden="true"></div>
+
+<header>
+  <a class="logo" href="#top" aria-label="TrackR, back to top">Track<b>R</b></a>
+  <nav>
+    <a href="/try">Try it</a>
+    <a class="gh" href="https://github.com/Vidhu-sri/TrackR">GitHub</a>
+    <a class="btn small" href="#join">Join the waitlist</a>
+  </nav>
+</header>
+
+<main>
+  <section id="top" class="hero right">
+    <div class="copy">
+      <h1>
+        <span class="spend">Every app on your phone is built to make you <em>spend.</em></span>
+        <span class="pause">TrackR is built to make you <em>pause.</em></span>
+      </h1>
+      <p class="lead">An Android app that logs your payments, splits bills by who had what, and speaks up the moment you open Zomato.</p>
+      <div class="actions">
+        <a class="btn" href="/try">Try it now</a>
+        <a class="btn ghost" href="https://github.com/Vidhu-sri/TrackR/releases/latest/download/TrackR.apk">Download for Android</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="left" aria-label="Payments">
+    <div class="copy">
+      <article class="feature" data-screen="home">
+        <h2>Every UPI payment, logged for you.</h2>
+        <p>TrackR reads bank SMS on your phone and keeps the amount, merchant and time, never the message. Paid cash? Say “forty rupees for chai”. <a class="go" href="/try#say">Say one now</a></p>
+      </article>
+      <article class="feature" data-screen="labels">
+        <h2>Sarvam Prism sorts every rupee.</h2>
+        <p>Not sure about a payment? It asks you once, then remembers the merchant.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="right" aria-label="Before you spend">
+    <div class="copy">
+      <article class="feature" data-screen="nudge">
+        <h2>Witty. Specific. True.</h2>
+        <p>Open a food app and TrackR gets a word in first. Two AI writers draft the line, Prism picks one, and code checks every number.</p>
+      </article>
+      <article class="feature" data-screen="buy">
+        <h2>A second opinion before checkout.</h2>
+        <p>Buy, wait or skip, weighed against what’s left this month. <a class="go" href="/try#buy">Ask about something</a></p>
+      </article>
+    </div>
+  </section>
+
+  <section class="left" aria-label="Bills">
+    <div class="copy">
+      <article class="feature" data-screen="bill">
+        <h2>Snap any bill. Every line, read.</h2>
+        <p>Sarvam Document AI pulls out items, taxes and tip, and TrackR checks that they add up.</p>
+      </article>
+      <article class="feature" data-screen="split">
+        <h2>Veg pays for veg. Drinkers pay for drinks.</h2>
+        <p>Split to the paisa and ready for WhatsApp. Only your own share counts as your spending. <a class="go" href="/try#split">Split a bill now</a></p>
+      </article>
+    </div>
+  </section>
+
+  <section class="right" aria-label="Answers">
+    <div class="copy">
+      <article class="feature" data-screen="map">
+        <h2>See where your money really goes.</h2>
+        <p>Places on a map, a pie you can tap, and totals that always agree.</p>
+      </article>
+      <article class="feature" data-screen="chat">
+        <h2>Ask in your language.</h2>
+        <p>Type it or say it. Every answer comes from your own payments.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="left stack" aria-labelledby="stack-h">
+    <div class="copy">
+      <h2 id="stack-h">It speaks 10 Indian languages.</h2>
+      <p class="langs">
+        <span lang="hi">हिन्दी</span> <span lang="kn">ಕನ್ನಡ</span> <span lang="ta">தமிழ்</span> <span lang="te">తెలుగు</span>
+        <span lang="ml">മലയാളം</span> <span lang="mr">मराठी</span> <span lang="bn">বাংলা</span> <span lang="gu">ગુજરાતી</span>
+        <span lang="pa">ਪੰਜਾਬੀ</span> <span lang="or">ଓଡ଼ିଆ</span>
+      </p>
+      <h3>Built on 8 Sarvam products</h3>
+      <dl>
+        <div><dt>Prism</dt><dd>labels payments, picks nudges</dd></div>
+        <div><dt>105B</dt><dd>writes nudges, answers you</dd></div>
+        <div><dt>Document AI</dt><dd>reads bills</dd></div>
+        <div><dt>Saaras</dt><dd>hears your questions</dd></div>
+        <div><dt>Dictate</dt><dd>logs cash you say aloud</dd></div>
+        <div><dt>Bulbul</dt><dd>reads answers out</dd></div>
+        <div><dt>Mayura</dt><dd>translates split messages</dd></div>
+        <div><dt>Token Factory</dt><dd>the second nudge writer</dd></div>
+      </dl>
+      <p class="note"><strong>Your payment history stays on your phone.</strong> Sarvam sees only what a feature needs, and code does all the maths.</p>
+    </div>
+  </section>
+
+  <section id="join" class="right join" aria-labelledby="join-h">
+    <div class="copy">
+      <h2 id="join-h">Keep more of your money.</h2>
+      <p class="lead">TrackR is coming to Google Play. Leave your Gmail and we’ll tell you when it’s ready.</p>
+      <form id="waitlist" novalidate>
+        <label for="email">Your Gmail address</label>
+        <div class="row">
+          <input id="email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@gmail.com" maxlength="254" required aria-describedby="msg">
+          <button class="btn" type="submit">Join the waitlist</button>
+        </div>
+        <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <p id="msg" role="status">We’ll only use it to tell you about TrackR.</p>
+      </form>
+      <div class="early">
+        <p>Don’t want to wait?</p>
+        <a class="btn ghost" href="/try">Try it in your browser</a>
+        <a class="btn ghost" href="https://github.com/Vidhu-sri/TrackR/releases/latest/download/TrackR.apk">Download the early Android version</a>
+        <a class="text" href="https://github.com/Vidhu-sri/TrackR">See the code on GitHub</a>
+      </div>
+      <footer>Made by Team V_Square for the Sarvam Year-End Hackathon. Payments and people shown are made up.</footer>
+    </div>
+  </section>
+</main>
+</body>
+</html>

@@ -2,6 +2,7 @@
 
 Run: uvicorn app.main:app --port 8000   (from backend/)
 """
+import html
 import json
 import logging
 import re
@@ -10,11 +11,12 @@ from datetime import datetime, timedelta
 
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import bills, chat, config, db, demo, labels, langs, limits, mapreport, money, nudges, sarvam, stats, voice
+from . import bills, chat, config, db, demo, labels, langs, limits, mapreport, money, nudges, sarvam, stats, tryit, voice, waitlist
 from .money import IST, rupees, to_ist
 from .samplebill import build as build_sample_bill
 
@@ -22,6 +24,9 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message
 log = logging.getLogger("trackr")
 
 app = FastAPI(title="TrackR", docs_url=None, redoc_url=None)
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+app.include_router(waitlist.router)
+app.include_router(tryit.router)
 db.init()
 
 
@@ -691,21 +696,7 @@ def should_buy(b: BuyIn, dev: str = Depends(device)):
                      safe_to_spend_per_day=f"₹{rupees(st['safe_per_day'])}",
                      price_as_percent_of_what_is_left=(f"{round(100 * price / st['remaining'])}%"
                                                        if st["remaining"] else "more than what is left"))
-    a = sarvam.decide(facts, {"verdict": {
-        "type": "choice",
-        "instructions": "Given the budget facts, should this person buy the item now?",
-        "criteria": {"buy": "Affordable within what is left and sensible to buy now",
-                     "wait": "Useful, but better to wait until next month or until it is on sale",
-                     "skip": "Not affordable or not worth it given what is left"}}})["verdict"]
-    probs = {k: round(v, 3) for k, v in a.probabilities.items()}
-    try:
-        why = sarvam.chat_text(
-            f"Facts: {json.dumps(facts, ensure_ascii=False)}\nDecision: {a.choice}.\n"
-            "Explain this decision in exactly two short, kind sentences. Use only numbers from the facts; "
-            "do no maths.", max_tokens=700)
-    except sarvam.SarvamError as e:
-        why = f"{e}"
-    return {"verdict": a.choice, "probability": probs[a.choice], "probabilities": probs, "why": why, "facts": facts}
+    return tryit.verdict(facts)
 
 
 # ---------- spend map report ----------
@@ -767,11 +758,25 @@ def report_summary(q: SummaryIn, dev: str = Depends(device)):
         return {"summary": fallback, "source": "code", "error": str(e)}
 
 
-# ---------- static dashboard ----------
+# ---------- launch page at /, browser features at /app, full dashboard on made-up data at /demo ----------
 
-@app.get("/")
+@app.get("/", response_class=HTMLResponse)
+def landing(req: Request):
+    page = (config.SITE_DIR / "index.html").read_text(encoding="utf-8")
+    origin = html.escape(str(req.base_url).rstrip("/"), quote=True)  # link previews need full addresses
+    return HTMLResponse(page.replace("{{origin}}", origin), headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/app")
+@app.get("/try")
+def try_page():
+    return FileResponse(config.SITE_DIR / "try.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/demo")
 def index():
     return FileResponse(config.STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 app.mount("/static", StaticFiles(directory=config.STATIC_DIR), name="static")
+app.mount("/site", StaticFiles(directory=config.SITE_DIR), name="site")
